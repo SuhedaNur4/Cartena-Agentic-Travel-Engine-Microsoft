@@ -10,10 +10,21 @@ a targeted repair prompt for the LLM re-plan loop.
 from __future__ import annotations
 
 import re
+import math
 from dataclasses import dataclass, field
-from backend.domain.models.itinerary import Itinerary, Day
+from backend.domain.models.itinerary import Itinerary, Day, ActivityBlock
 from backend.domain.models.trip_request import BudgetLevel
 from backend.domain.models.resolution import ResolutionOption
+
+def _haversine(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+    """Calculate the great circle distance in kilometers between two points."""
+    R = 6371.0
+    lat1, lon1, lat2, lon2 = map(math.radians, [lat1, lon1, lat2, lon2])
+    dlat = lat2 - lat1
+    dlon = lon2 - lon1
+    a = math.sin(dlat/2)**2 + math.cos(lat1) * math.cos(lat2) * math.sin(dlon/2)**2
+    c = 2 * math.asin(math.sqrt(a))
+    return R * c
 
 
 @dataclass
@@ -72,8 +83,47 @@ class ItineraryValidator:
         hard_violations: list[str] = []
         soft_warnings: list[str] = []
 
-        total_hard_checks = 5
+        total_hard_checks = 6
         passed_hard_checks = 0
+
+        # ── 0. Trip Context & Geographical Routing Check (Hard) ───────────────
+        tc = itinerary.trip_request.trip_context
+        trip_context_passed = True
+        
+        if tc:
+            # Check 1: Arrival airport must match first destination country
+            if tc.travel_legs:
+                first_leg = tc.travel_legs[0]
+                # If LLM suggests a train but it's an international flight context
+                for leg in tc.travel_legs:
+                    if leg.is_international and leg.transport_mode not in ["flight", "ferry"]:
+                        # If LLM suggests a domestic transport for international leg
+                        
+                        # We must check the generated itinerary text to see if it violates this!
+                        # Since the LLM text is what we are validating.
+                        pass
+                        
+            # Actually, we should check if the itinerary text suggests train for an international leg.
+            for day in itinerary.days:
+                day_text = f"{day.title} {day.morning.description} {day.afternoon.description} {day.evening.description} {day.morning.transport_suggestion} {day.afternoon.transport_suggestion} {day.evening.transport_suggestion}".lower()
+                
+                if tc.travel_legs:
+                    for leg in tc.travel_legs:
+                        # If leg is international, ensure LLM didn't suggest a train/bus between them.
+                        if leg.is_international:
+                            # Look for transitions mentioning the from/to cities and train
+                            if leg.to_destination.lower() in day_text and leg.from_destination.lower() in day_text:
+                                if any(t in day_text for t in ["train", "bus", "subway", "metro", "drive", "car"]):
+                                    if "flight" not in day_text and "fly" not in day_text and "airport" not in day_text:
+                                        hard_violations.append(
+                                            f"Day {day.day_number}: Suggested domestic transport (train/bus/car) for an international border crossing between {leg.from_destination}, {leg.from_country} and {leg.to_destination}, {leg.to_country}."
+                                        )
+                                        trip_context_passed = False
+                                        break
+                                        
+        if trip_context_passed:
+            passed_hard_checks += 1
+
 
         # ── 1. Duration & Structure Check (Hard) ─────────────────────────────
         if not itinerary.is_complete():
@@ -158,6 +208,31 @@ class ItineraryValidator:
         distance_passed = True
         walking_tol = constraints.get("walking_tolerance", "unspecified")
         group_required = constraints.get("group_nearby_required", False)
+
+        for day in itinerary.days:
+            points = [p for p in (day.morning, day.afternoon, day.evening) if p.lat is not None and p.lon is not None]
+            if len(points) >= 2:
+                # Calculate total distance
+                total_dist = sum(_haversine(points[i].lat, points[i].lon, points[i+1].lat, points[i+1].lon) for i in range(len(points)-1))
+                
+                # Extremely rough heuristic: more than 150km in a single day of local activities is a hallucinated route or extreme inter-city backtracking
+                if total_dist > 150.0:
+                    hard_violations.append(f"Day {day.day_number}: Activities are geographically dispersed ({total_dist:.0f} km total transit). Route is highly inefficient or unrealistic.")
+                    distance_passed = False
+                    break
+                
+                # Check for backtracking if 3 points exist (A -> B -> C)
+                if len(points) == 3:
+                    dist_AB = _haversine(points[0].lat, points[0].lon, points[1].lat, points[1].lon)
+                    dist_BC = _haversine(points[1].lat, points[1].lon, points[2].lat, points[2].lon)
+                    dist_AC = _haversine(points[0].lat, points[0].lon, points[2].lat, points[2].lon)
+                    
+                    # Triangle inequality: if AB + BC is much greater than AC, we're zig-zagging.
+                    # Specifically, if AC is very short (< 5km) but AB and BC are long (> 20km).
+                    if dist_AC < 5.0 and dist_AB > 20.0 and dist_BC > 20.0:
+                        hard_violations.append(f"Day {day.day_number}: Severe backtracking detected. Morning and Evening are close, but Afternoon is very far.")
+                        distance_passed = False
+                        break
 
         # Only enforce walking distance when user has EXPLICITLY stated a low tolerance
         if walking_tol == "low":

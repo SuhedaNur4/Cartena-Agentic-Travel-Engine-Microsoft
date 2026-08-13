@@ -41,6 +41,8 @@ Interests: {interests}
 [CRITICAL USER NOTES]
 The user specifically requested:
 {notes}
+
+{trip_context_block}
 >> YOU MUST TAILOR THE ENTIRE ITINERARY AROUND THESE NOTES. IF THEY MENTION DIETARY RESTRICTIONS (e.g., Vegetarian), DO NOT SUGGEST INCOMPATIBLE MEALS. IF THEY HAVE MOBILITY LIMITATIONS, KEEP TRANSIT EASY.
 
 [BUDGET GUIDANCE]
@@ -149,6 +151,23 @@ def build(
 
     budget_guidance = _build_budget_guidance(request)
 
+    trip_context_block = ""
+    if request.trip_context:
+        tc = request.trip_context
+        trip_context_block = "[TRIP CONTEXT & TRAVEL LEGS]\n"
+        trip_context_block += f"Origin: {tc.origin_city}, {tc.origin_country}\n"
+        if tc.departure_airport:
+            trip_context_block += f"Departure Airport: {tc.departure_airport}\n"
+        if tc.return_airport:
+            trip_context_block += f"Return Airport: {tc.return_airport}\n"
+        if tc.departure_date and tc.return_date:
+            trip_context_block += f"Dates: {tc.departure_date} to {tc.return_date}\n"
+        if tc.travel_legs:
+            trip_context_block += "Travel Route:\n"
+            for leg in tc.travel_legs:
+                trip_context_block += f" - {leg.from_destination}, {leg.from_country} -> {leg.to_destination}, {leg.to_country} (Transport: {leg.transport_mode})\n"
+        trip_context_block += "\n>> YOU MUST RESPECT THIS GEOGRAPHICAL ROUTE. DO NOT SUGGEST IMPOSSIBLE DOMESTIC TRANSPORT FOR INTERNATIONAL LEGS.\n"
+
     user_prompt = _USER_TEMPLATE.format(
         destination=", ".join(request.destinations),
         duration_days=duration_for_prompt,
@@ -160,6 +179,7 @@ def build(
         online_context_block=online_context_block,
         skeleton_block=skeleton_block,
         budget_guidance=budget_guidance,
+        trip_context_block=trip_context_block,
     )
 
     return _SYSTEM_PROMPT, user_prompt
