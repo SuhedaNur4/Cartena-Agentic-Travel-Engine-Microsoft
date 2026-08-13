@@ -47,10 +47,11 @@ from backend.application.use_cases.state_graph.nodes import (
     generator_node,
     parser_node,
     planner_node,
-    repair_node,
     retriever_node,
     validator_node,
+    repair_node,
 )
+from backend.application.use_cases.state_graph.resolver_node import resolver_node
 from backend.application.use_cases.state_graph.router import (
     route_after_parser,
     route_after_validator,
@@ -86,9 +87,11 @@ class StateGraphEngine:
         checkpoint_repo: Any | None = None,
         trace_repo: Any | None = None,
         knowledge_service: Any | None = None,
+        registry_resolver: Any | None = None,
     ) -> None:
         self._llm = llm_client
         self._knowledge_service = knowledge_service
+        self._registry_resolver = registry_resolver
         self._embeddings = embedding_client
         self._vector_store = vector_store
         self._repo = itinerary_repo
@@ -200,6 +203,14 @@ class StateGraphEngine:
             if skip and state.resume_from_node == "constraint_analysis": skip = False
             if not skip:
                 state = await constraint_node(state)
+                await save_checkpoint("resolver")
+                async for event in drain():
+                    yield event
+
+            if skip and state.resume_from_node == "resolver": skip = False
+            if not skip:
+                if self._registry_resolver:
+                    state = await resolver_node(state, self._registry_resolver)
                 await save_checkpoint("retriever")
                 async for event in drain():
                     yield event

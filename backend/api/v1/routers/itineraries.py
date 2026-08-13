@@ -76,6 +76,21 @@ def _dto_to_day(dto: DayDTO) -> Day:
         tips=dto.tips,
     )
 def _to_dto(itinerary: Itinerary) -> ItineraryResponseDTO:
+    travel_legs_dto = []
+    if itinerary.trip_request.trip_context:
+        from backend.api.schemas.requests import TravelLegDTO
+        travel_legs_dto = [
+            TravelLegDTO(
+                from_destination=leg.from_destination,
+                from_country=leg.from_country,
+                to_destination=leg.to_destination,
+                to_country=leg.to_country,
+                transport_mode=leg.transport_mode,
+                departure_airport=leg.departure_airport,
+                arrival_airport=leg.arrival_airport
+            ) for leg in itinerary.trip_request.trip_context.travel_legs
+        ]
+        
     return ItineraryResponseDTO(
         id=itinerary.id,
         destination=itinerary.destination,
@@ -89,6 +104,7 @@ def _to_dto(itinerary: Itinerary) -> ItineraryResponseDTO:
         is_complete=itinerary.is_complete(),
         kb_miss=itinerary.kb_miss,
         is_favorite=itinerary.is_favorite,
+        travel_legs=travel_legs_dto,
         days=[
             DayDTO(
                 day_number=d.day_number,
@@ -187,7 +203,7 @@ async def toggle_favorite(
     use_case: ToggleFavoriteUseCase = Depends(get_toggle_favorite_use_case),
 ):
     success = await use_case.execute(itinerary_id, request.is_favorite)
-    if not success:
+    if success is None:
         raise HTTPException(status_code=404, detail="Itinerary not found")
     return Response(status_code=204)
 

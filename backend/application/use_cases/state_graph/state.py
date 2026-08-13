@@ -64,6 +64,7 @@ class WorkflowState:
     rag_chunks: list[str] = field(default_factory=list)
     constraints: dict[str, Any] = field(default_factory=dict)
     kb_miss: bool = False
+    registry_context: dict[str, Any] = field(default_factory=dict)
 
     # ── LLM generation ─────────────────────────────────────────────────────────
     system_prompt: str = ""

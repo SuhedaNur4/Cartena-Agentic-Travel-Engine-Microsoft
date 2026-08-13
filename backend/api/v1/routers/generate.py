@@ -16,6 +16,8 @@ from fastapi.responses import StreamingResponse
 from backend.api.dependencies import get_generate_use_case
 from backend.api.schemas.requests import TripRequestDTO
 from backend.application.use_cases.generate_itinerary import GenerateItineraryUseCase
+from backend.domain.services.trip_context_validator import TripContextValidator
+from fastapi import HTTPException
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -40,6 +42,21 @@ async def generate_itinerary(
     - `error`    — Pipeline error (generation continues with fallback where possible)
     """
     trip_request = body.to_domain()
+
+    if trip_request.trip_context:
+        result = TripContextValidator.validate(trip_request.trip_context, trip_request.destinations)
+        if not result.is_valid:
+            # We must fail fast with HTTP 422 before the stream starts
+            raise HTTPException(
+                status_code=422,
+                detail={
+                    "code": "TRIP_CONTEXT_INVALID",
+                    "violations": [
+                        {"code": v.code, "message": v.message, "suggestion": v.suggestion} 
+                        for v in result.violations if v.is_hard_block
+                    ]
+                }
+            )
 
     async def event_stream():
         try:

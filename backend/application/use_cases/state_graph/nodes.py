@@ -122,14 +122,23 @@ async def retriever_node(
                 chunk_str = f"Source: {doc.source.upper()} | Title: {doc.title}\n{doc.content}"
                 all_chunks.append(chunk_str)
         except Exception as e:
-            logger.error(f"Failed to fetch knowledge for {dest}: {e}")
+            logger.warning(f"KB miss for {dest}: {e}")
             has_kb_miss = True
-            # Epic 7 Guardrail: Controlled Failure
-            state.emit({
-                "type": "error",
-                "message": f"Destination '{dest}' could not be resolved or found in any knowledge base."
-            })
-            raise RuntimeError(f"Destination '{dest}' could not be resolved.")
+            
+            grounding = state.registry_context.get("grounding")
+            if grounding:
+                all_chunks.append(f"Source: REGISTRY | Title: Geographic Context\n{grounding}")
+                state.emit({
+                    "type": "stage",
+                    "name": f"Using registry context for {dest}"
+                })
+            else:
+                logger.error(f"Failed to fetch knowledge or registry for {dest}: {e}")
+                state.emit({
+                    "type": "error",
+                    "message": f"Destination '{dest}' could not be resolved in any knowledge base or global registry."
+                })
+                raise RuntimeError(f"Destination '{dest}' could not be resolved.")
 
     unique_contents = list(dict.fromkeys(all_chunks))
     state.rag_chunks = unique_contents
