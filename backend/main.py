@@ -18,7 +18,7 @@ from fastapi import FastAPI, Request, APIRouter
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from backend.api.v1.routers import generate, health, itineraries, destinations, world
+from backend.api.v1.routers import generate, health, itineraries, destinations, world, travel_memory
 from backend.core.config import settings
 from backend.core.container import build as build_container
 from backend.core.exceptions import CartenaError
@@ -104,11 +104,12 @@ def create_app() -> FastAPI:
 
     # ── Routers ───────────────────────────────────────────────────────────────
     prefix = "/api/v1"
-    app.include_router(health.router,       prefix=prefix, tags=["System"])
-    app.include_router(generate.router,     prefix=prefix, tags=["Itinerary"])
-    app.include_router(itineraries.router,  prefix=prefix, tags=["Itinerary"])
-    app.include_router(destinations.router, prefix=prefix, tags=["Destinations"])
-    app.include_router(world.router,        prefix=prefix + "/world", tags=["World"])
+    app.include_router(health.router,           prefix=prefix, tags=["System"])
+    app.include_router(generate.router,         prefix=prefix, tags=["Itinerary"])
+    app.include_router(itineraries.router,      prefix=prefix, tags=["Itinerary"])
+    app.include_router(destinations.router,     prefix=prefix, tags=["Destinations"])
+    app.include_router(travel_memory.router,    prefix=prefix, tags=["TravelMemory"])
+    app.include_router(world.router,            prefix=prefix + "/world", tags=["World"])
 
     return app
 

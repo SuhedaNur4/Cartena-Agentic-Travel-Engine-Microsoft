@@ -58,12 +58,14 @@ class Container:
     itinerary_repo: IItineraryRepository
     checkpoint_repo: ICheckpointRepository
     trace_repo: ITraceRepository
+    visited_place_repo: "IVisitedPlaceRepository"
     online_adapters: list[IOnlineAdapter]
 
     # ── Services ──────────────────────────────────────────────────────────────
     ingestion_service: IngestionService
     knowledge_service: KnowledgeService
     allocation_engine: AllocationEngine
+    registry_resolver: Any
 
     # ── Use Cases ─────────────────────────────────────────────────────────────
     generate_itinerary: GenerateItineraryUseCase
@@ -119,6 +121,11 @@ def build(settings: Settings) -> Container:
     itinerary_repo = SQLiteItineraryRepository(
         db_path=settings.sqlite_db_path,
     )
+    
+    from backend.infrastructure.persistence.sqlite_visited_place_repo import SQLiteVisitedPlaceRepository
+    visited_place_repo = SQLiteVisitedPlaceRepository(
+        db_path=settings.sqlite_db_path,
+    )
 
     online_adapters: list[IOnlineAdapter] = [
         WeatherAdapter(),
@@ -126,19 +133,26 @@ def build(settings: Settings) -> Container:
     ]
 
     # ── Internal services ─────────────────────────────────────────────────────
+    from backend.infrastructure.persistence.sqlite_registry_repo import SQLiteRegistryRepository
+    from backend.domain.services.destination_resolver import DestinationResolver as DomainDestinationResolver
+    
+    registry_db_path = os.path.join(os.path.dirname(os.path.dirname(__file__)), "data", "registry.db")
+    registry_repo = SQLiteRegistryRepository(registry_db_path)
+    registry_resolver = DomainDestinationResolver(registry_repo)
+
     ingestion_service = IngestionService(
         vector_store=vector_store,
         embedding_client=embedding_client,
     )
 
-    resolver = DestinationResolver()
+    kb_resolver = DestinationResolver()
     local_provider = LocalKnowledgeProvider(
         embedding_client=embedding_client,
         vector_store=vector_store,
     )
     wiki_provider = WikipediaProvider()
     knowledge_service = KnowledgeService(
-        resolver=resolver,
+        resolver=kb_resolver,
         providers=[local_provider, wiki_provider],
     )
     
@@ -155,6 +169,7 @@ def build(settings: Settings) -> Container:
         online_adapters=online_adapters,
         allocation_engine=allocation_engine,
         knowledge_service=knowledge_service,
+        registry_resolver=registry_resolver,
     )
     get_uc = GetItineraryUseCase(itinerary_repo)
     list_uc = ListItinerariesUseCase(itinerary_repo)
@@ -183,6 +198,7 @@ def build(settings: Settings) -> Container:
         ingestion_service=ingestion_service,
         knowledge_service=knowledge_service,
         allocation_engine=allocation_engine,
+        registry_resolver=registry_resolver,
         generate_itinerary=generate_uc,
         get_itinerary=get_uc,
         list_itineraries=list_uc,
@@ -192,4 +208,5 @@ def build(settings: Settings) -> Container:
         regenerate_day=regenerate_day_uc,
         toggle_favorite=toggle_favorite_uc,
         resume_workflow=resume_workflow_uc,
+        visited_place_repo=visited_place_repo,
     )
