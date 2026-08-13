@@ -52,13 +52,22 @@ class IngestionService:
         # 33 chunk ~ birkaç saniye. KB binlere çıkarsa içerik hash'i ile revize et.
         logger.info("Ingesting %d KB chunks into vector store...", len(chunks))
 
-        embeddings: list[list[float]] = []
+        valid_chunks = []
+        valid_embeddings = []
         for i, chunk in enumerate(chunks):
             vector = await self._embedding_client.embed(chunk.content)
-            embeddings.append(vector)
+            if not vector:
+                logger.warning("Failed to embed chunk %s. Embedding service might be offline. Aborting ingestion.", chunk.id)
+                break
+            valid_embeddings.append(vector)
+            valid_chunks.append(chunk)
             if (i + 1) % 10 == 0:
                 logger.info("  Embedded %d / %d chunks...", i + 1, len(chunks))
 
-        await self._vector_store.upsert(chunks, embeddings)
-        logger.info("Ingestion complete. %d chunks indexed.", len(chunks))
-        return len(chunks)
+        if not valid_embeddings:
+            logger.warning("No valid embeddings generated. Skipping vector store upsert. Is the embedding service offline?")
+            return 0
+
+        await self._vector_store.upsert(valid_chunks, valid_embeddings)
+        logger.info("Ingestion complete. %d chunks indexed.", len(valid_chunks))
+        return len(valid_chunks)

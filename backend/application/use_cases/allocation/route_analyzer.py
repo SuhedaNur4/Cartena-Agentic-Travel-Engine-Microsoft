@@ -6,7 +6,7 @@ from typing import Any
 from pydantic import BaseModel
 
 from backend.domain.models.trip_request import TripRequest
-from backend.domain.value_objects.flight_context import FlightContext
+from backend.domain.models.trip_context import TripContext
 
 class RouteSequence(BaseModel):
     start_city: str
@@ -30,13 +30,13 @@ class RouteAnalyzer:
         start_city = destinations[0]
         end_city = destinations[-1]
         
-        # If flight context is provided, enforce start and end points
-        if request.flight_context:
-            if request.flight_context.arrival_city and request.flight_context.arrival_city in destinations:
-                start_city = request.flight_context.arrival_city
+        # If trip context is provided, enforce start and end points based on arrival/return airports (cities)
+        if request.trip_context:
+            if request.trip_context.departure_airport and request.trip_context.departure_airport in destinations:
+                start_city = request.trip_context.departure_airport
                 
-            if request.flight_context.departure_city and request.flight_context.departure_city in destinations:
-                end_city = request.flight_context.departure_city
+            if request.trip_context.return_airport and request.trip_context.return_airport in destinations:
+                end_city = request.trip_context.return_airport
                 
         # Build the stops in order
         stops = []
