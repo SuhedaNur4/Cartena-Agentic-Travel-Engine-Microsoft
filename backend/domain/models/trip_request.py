@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from enum import Enum
 
-from backend.domain.value_objects.flight_context import FlightContext
+from backend.domain.models.trip_context import TripContext
 
 
 class BudgetLevel(str, Enum):
@@ -46,7 +46,8 @@ class TripRequest:
     start_date: date | None = None   # Optional trip start date; used for weather forecast
     allocation_mode: str = "AI"      # "USER" or "AI"
     allocations: dict[str, int] = field(default_factory=dict)
-    flight_context: FlightContext | None = None
+    trip_context: TripContext | None = None
+    use_travel_history: bool = False
 
     def __post_init__(self) -> None:
         if not self.destinations:

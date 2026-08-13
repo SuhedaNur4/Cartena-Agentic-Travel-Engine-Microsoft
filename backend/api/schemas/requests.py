@@ -9,9 +9,23 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 from backend.domain.models.trip_request import BudgetLevel, Interest
 
 
-class FlightContextDTO(BaseModel):
-    arrival_city: str | None = Field(default=None, description="City where the user arrives")
-    departure_city: str | None = Field(default=None, description="City from where the user departs")
+class TravelLegDTO(BaseModel):
+    from_destination: str
+    from_country: str
+    to_destination: str
+    to_country: str
+    transport_mode: str = "auto"
+    departure_airport: str | None = None
+    arrival_airport: str | None = None
+
+class TripContextDTO(BaseModel):
+    origin_city: str
+    origin_country: str
+    departure_date: date | None = None
+    return_date: date | None = None
+    departure_airport: str | None = None
+    return_airport: str | None = None
+    travel_legs: list[TravelLegDTO] = Field(default_factory=list)
 
 class TripRequestDTO(BaseModel):
     """Input DTO for the /generate endpoint. Validated before reaching the use case."""
@@ -31,7 +45,7 @@ class TripRequestDTO(BaseModel):
 
     allocation_mode: str = Field(default="AI", examples=["USER", "AI"])
     allocations: dict[str, int] = Field(default_factory=dict, examples=[{"Tokyo": 2, "Kyoto": 3}])
-    flight_context: FlightContextDTO | None = None
+    trip_context: TripContextDTO | None = None
 
     @model_validator(mode='after')
     def check_destinations(self):
@@ -48,13 +62,29 @@ class TripRequestDTO(BaseModel):
     def to_domain(self):
         """Convert DTO → domain TripRequest."""
         from backend.domain.models.trip_request import TripRequest
-        from backend.domain.value_objects.flight_context import FlightContext
+        from backend.domain.models.trip_context import TripContext, TravelLeg, TransportMode
         
-        fc = None
-        if self.flight_context:
-            fc = FlightContext(
-                arrival_city=self.flight_context.arrival_city,
-                departure_city=self.flight_context.departure_city
+        tc = None
+        if self.trip_context:
+            legs = [
+                TravelLeg(
+                    from_destination=leg.from_destination,
+                    from_country=leg.from_country,
+                    to_destination=leg.to_destination,
+                    to_country=leg.to_country,
+                    transport_mode=TransportMode(leg.transport_mode),
+                    departure_airport=leg.departure_airport,
+                    arrival_airport=leg.arrival_airport
+                ) for leg in self.trip_context.travel_legs
+            ]
+            tc = TripContext(
+                origin_city=self.trip_context.origin_city,
+                origin_country=self.trip_context.origin_country,
+                departure_date=self.trip_context.departure_date,
+                return_date=self.trip_context.return_date,
+                departure_airport=self.trip_context.departure_airport,
+                return_airport=self.trip_context.return_airport,
+                travel_legs=legs
             )
             
         return TripRequest(
@@ -66,7 +96,7 @@ class TripRequestDTO(BaseModel):
             start_date=self.start_date,
             allocation_mode=self.allocation_mode,
             allocations=self.allocations,
-            flight_context=fc
+            trip_context=tc
         )
 
 class ToggleFavoriteRequestDTO(BaseModel):

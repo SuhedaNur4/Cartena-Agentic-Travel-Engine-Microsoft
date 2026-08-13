@@ -61,9 +61,11 @@ class GenerateItineraryUseCase:
         trace_repo: "ITraceRepository | None" = None,
         allocation_engine: AllocationEngine | None = None,
         knowledge_service: KnowledgeService | None = None,
+        registry_resolver: Any | None = None,
     ) -> None:
         self._allocation_engine = allocation_engine
         self._knowledge_service = knowledge_service
+        self._registry_resolver = registry_resolver
         self._engine = StateGraphEngine(
             llm_client=llm_client,
             knowledge_service=knowledge_service,
@@ -73,6 +75,7 @@ class GenerateItineraryUseCase:
             online_adapters=online_adapters,
             checkpoint_repo=checkpoint_repo,
             trace_repo=trace_repo,
+            registry_resolver=registry_resolver,
         )
 
     async def execute(
@@ -115,9 +118,6 @@ class GenerateItineraryUseCase:
                 analyzer = RouteAnalyzer()
                 route_seq = analyzer.analyze(request)
                 
-                # Combine start, stops, and end in order (deduplicate if needed, though they shouldn't overlap if coded right)
-                # Wait, route_seq.stops actually contains ALL intermediate stops AND start and end depending on how we wrote it.
-                # Actually, in RouteAnalyzer we appended start_city, intermediate, then end_city to stops.
                 ordered_dests = tuple(route_seq.stops)
                 request = dataclasses.replace(request, destinations=ordered_dests)
                 

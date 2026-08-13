@@ -7,6 +7,7 @@ from datetime import datetime
 from pydantic import BaseModel
 
 from backend.domain.models.trip_request import BudgetLevel, Interest
+from backend.api.schemas.requests import TravelLegDTO
 
 
 class ActivityBlockDTO(BaseModel):
@@ -51,6 +52,9 @@ class ItineraryResponseDTO(BaseModel):
     is_complete: bool
     kb_miss: bool
     is_favorite: bool
+    constraint_score: float = 1.0
+    quality_score: float = 1.0
+    travel_legs: list[TravelLegDTO] = []
     days: list[DayDTO]
 
 
