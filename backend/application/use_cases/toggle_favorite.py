@@ -9,17 +9,17 @@ class ToggleFavoriteUseCase:
     def __init__(self, repo: IItineraryRepository) -> None:
         self._repo = repo
 
-    async def execute(self, itinerary_id: str) -> bool | None:
+    async def execute(self, itinerary_id: str, is_favorite: bool) -> bool | None:
         """
-        Toggle the is_favorite flag on the given itinerary.
+        Set the is_favorite flag on the given itinerary.
 
         Returns:
-            The new is_favorite value after toggling, or None if not found.
+            The new is_favorite value, or None if not found.
         """
         itinerary = await self._repo.get(itinerary_id)
         if not itinerary:
             return None
 
-        itinerary.is_favorite = not itinerary.is_favorite
-        await self._repo.update(itinerary)
+        itinerary.is_favorite = is_favorite
+        await self._repo.save(itinerary)
         return itinerary.is_favorite

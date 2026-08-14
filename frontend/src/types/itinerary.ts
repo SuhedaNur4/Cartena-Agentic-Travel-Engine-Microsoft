@@ -10,9 +10,24 @@ export type Interest =
   | 'nature'
   | 'nightlife'
 
-export interface FlightContext {
-  arrival_city?: string
-  departure_city?: string
+export interface TravelLeg {
+  from_destination: string
+  from_country: string
+  to_destination: string
+  to_country: string
+  transport_mode: string
+  departure_airport?: string
+  arrival_airport?: string
+}
+
+export interface TripContext {
+  origin_city: string
+  origin_country: string
+  departure_date?: string
+  return_date?: string
+  departure_airport?: string
+  return_airport?: string
+  travel_legs: TravelLeg[]
 }
 
 export interface TripRequest {
@@ -22,7 +37,9 @@ export interface TripRequest {
   interests: Interest[]
   notes?: string
   start_date?: string   
-  flight_context?: FlightContext
+  destinations?: string[]
+  trip_context?: TripContext
+  use_travel_history?: boolean
 }
 
 export interface ActivityBlock {
@@ -68,6 +85,7 @@ export interface Itinerary {
   is_complete: boolean
   kb_miss?: boolean   
   is_favorite: boolean
+  travel_legs?: TravelLeg[]
 }
 
 export interface ItinerarySummary {

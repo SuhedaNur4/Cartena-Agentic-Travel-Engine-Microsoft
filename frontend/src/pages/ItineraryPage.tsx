@@ -34,32 +34,31 @@ export function ItineraryPage() {
   return (
     <div style={{ flex: 1, display: 'flex', flexDirection: 'column', background: 'var(--color-bg)' }}>
       
-      <div style={{ position: 'relative', minHeight: '400px', overflow: 'hidden', background: 'radial-gradient(120% 90% at 25% 15%,#2a4a3c 0%,#163026 45%,#0d1f18 100%)', display: 'flex', alignItems: 'center' }}>
-        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg,rgba(13,31,24,.1),rgba(13,31,24,.55)),radial-gradient(80% 60% at 20% 80%,rgba(240,107,4,.22),transparent 60%),conic-gradient(from 210deg at 78% 30%,rgba(44,159,199,.35),transparent 40%)' }}></div>
-        <div style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: '230px', background: 'linear-gradient(180deg,transparent,rgba(9,20,15,.85)),repeating-linear-gradient(120deg,rgba(255,255,255,.03) 0 2px,transparent 2px 8px)', clipPath: 'polygon(0 60%,12% 30%,24% 55%,38% 18%,52% 48%,66% 22%,80% 50%,100% 28%,100% 100%,0 100%)' }}></div>
-        
-        <div style={{ position: 'relative', padding: '70px 48px', maxWidth: '620px', width: '100%', zIndex: 10 }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', marginBottom: '26px' }}>
-            <img src="/cartenalogo.png" alt="Cartena Logo" style={{ width: '48px', height: '48px', borderRadius: '50%', objectFit: 'cover' }} />
+      <div style={{ position: 'relative', background: 'var(--color-surface-4)', borderBottom: '1px solid var(--color-border)', display: 'flex', alignItems: 'center' }}>
+        <div className="container" style={{ padding: 'var(--space-12) 0', width: '100%', position: 'relative', zIndex: 10 }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', marginBottom: 'var(--space-4)' }}>
+            <Link to="/">
+              <img src="/cartenalogo.png" alt="Cartena" style={{ width: '40px', height: '40px', borderRadius: '50%', objectFit: 'cover' }} />
+            </Link>
           </div>
-          <h1 style={{ fontFamily: '"Yeseva One", serif', fontWeight: 400, fontSize: '64px', lineHeight: 0.98, color: '#F5ECD2', margin: '0 0 20px', letterSpacing: '-0.01em' }}>
-            {id === 'new' ? 'Building Your Trip' : (itinerary?.destination || 'Loading...')}
+          <h1 style={{ fontFamily: 'var(--font-editorial)', fontSize: 'var(--text-5xl)', lineHeight: 1.1, color: 'var(--color-text)', margin: '0 0 var(--space-4)' }}>
+            {id === 'new' ? 'Crafting your journey...' : (itinerary?.destination || 'Loading...')}
           </h1>
-          <p style={{ fontFamily: '"DM Sans", sans-serif', fontWeight: 400, fontSize: '17px', lineHeight: 1.6, color: 'rgba(245,236,210,.82)', maxWidth: '440px', margin: '0 0 30px', textWrap: 'pretty' }}>
+          <p style={{ fontFamily: 'var(--font-ui)', fontSize: 'var(--text-lg)', color: 'var(--color-text-secondary)', maxWidth: '440px', margin: '0 0 var(--space-8)' }}>
             {id === 'new'
-              ? 'Please wait — Cartena AI is building a personalised itinerary using local knowledge.'
-              : 'Your day-by-day itinerary, tailored to your destination and preferences.'}
+              ? 'Please wait — Cartena is curating a personalized itinerary based on your preferences.'
+              : 'Your curated day-by-day itinerary.'}
           </p>
           <div style={{ display: 'flex', gap: '14px', alignItems: 'center' }}>
-            <Link to="/" style={{ background: 'transparent', color: '#F5ECD2', border: '1px solid rgba(245,236,210,.28)', padding: '15px 24px', borderRadius: '9999px', fontWeight: 600, fontSize: '15px', fontFamily: '"DM Sans", sans-serif', cursor: 'pointer', textDecoration: 'none' }}>
+            <Link to="/" className="btn btn-secondary">
               Back to Planner
             </Link>
           </div>
         </div>
       </div>
 
-      <div style={{ padding: '56px 48px', background: 'var(--color-bg)', flex: 1, display: 'flex', justifyContent: 'center' }}>
-        <div style={{ width: '100%', maxWidth: '1000px' }}>
+      <div style={{ padding: 'var(--space-12) 0', background: 'var(--color-bg)', flex: 1, display: 'flex', justifyContent: 'center' }}>
+        <div className="container" style={{ width: '100%' }}>
           
           <div style={{ marginBottom: 'var(--space-8)' }}>
             <Link
@@ -85,12 +84,15 @@ export function ItineraryPage() {
           </div>
 
           {pageError && !isLoading && (
-            <div style={{ maxWidth: 480 }}>
+            <div style={{ maxWidth: 600 }}>
               <Alert
                 type="error"
-                title="Something went wrong"
-                message={pageError}
+                title="Route Issue Detected"
+                message={<div style={{ whiteSpace: 'pre-wrap', lineHeight: 1.5 }}>{pageError}</div>}
               />
+              <div style={{ marginTop: 'var(--space-4)' }}>
+                <Link to="/" className="btn btn-primary">Adjust Route</Link>
+              </div>
             </div>
           )}
 

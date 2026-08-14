@@ -37,9 +37,20 @@ export function useGenerateItinerary() {
       if (finalId) {
         store.completeGeneration(finalId)
       }
-    } catch (err) {
-      if ((err as Error).name !== 'AbortError') {
-        store.setError(err instanceof Error ? err.message : 'Generation failed')
+    } catch (err: any) {
+      if (err.name !== 'AbortError') {
+        let msg = err.message || 'Generation failed'
+        // Handle pre-generation validation errors (HTTP 422)
+        try {
+          if (msg.includes('{')) {
+            const parsed = JSON.parse(msg)
+            if (parsed.code === 'TRIP_CONTEXT_INVALID' && parsed.violations && parsed.violations.length > 0) {
+              msg = parsed.violations.map((v: any) => `${v.message} ${v.suggestion || ''}`).join('\n')
+            }
+          }
+        } catch(e) {}
+        
+        store.setError(msg)
       }
     }
   }, [store])

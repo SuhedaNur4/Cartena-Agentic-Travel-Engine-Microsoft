@@ -21,38 +21,30 @@ export function HistoryPage() {
     .filter(h => !cityFilter || h.destination.toLowerCase() === cityFilter.toLowerCase())
 
   return (
-    <div className="page-content">
-      <div className="page-container">
+    <div style={{ background: 'var(--color-bg)', minHeight: '100vh', padding: 'var(--space-12) 0' }}>
+      <div className="container">
 
-        <div style={{ marginBottom: 'var(--space-10)' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <div>
-              <h1>Your Trips</h1>
-              <p style={{ marginTop: 'var(--space-1)', fontSize: 'var(--text-sm)', color: 'var(--color-text-muted)' }}>
-                {historyLoading
-                  ? 'Loading history…'
-                  : `${history.length} trip${history.length !== 1 ? 's' : ''} saved on this device`}
-              </p>
-            </div>
+        <div style={{ marginBottom: 'var(--space-10)', display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', background: '#FFFFFF', padding: 'var(--space-8) var(--space-10)', borderRadius: '32px', border: '2px solid rgba(0,0,0,0.05)', boxShadow: '0 8px 0 rgba(0,0,0,0.05)' }}>
+          <div>
+            <h1 style={{ fontSize: 'var(--text-5xl)', color: '#2B2D42', margin: 0, fontWeight: 800 }}>Archive</h1>
+            <p style={{ marginTop: 'var(--space-1)', fontSize: 'var(--text-lg)', color: 'var(--color-text-secondary)', fontWeight: 600 }}>
+              {historyLoading
+                ? 'Loading history…'
+                : `${history.length} trip${history.length !== 1 ? 's' : ''} saved`}
+            </p>
+          </div>
             <button
               onClick={() => setShowFavoritesOnly(!showFavoritesOnly)}
+              className="btn btn-secondary"
               style={{
-                background: showFavoritesOnly ? '#FBB728' : 'var(--color-surface-2)',
-                color: showFavoritesOnly ? '#12241d' : 'var(--color-text)',
-                border: '1px solid var(--color-border)',
-                padding: '6px 12px',
-                borderRadius: 'var(--radius-pill)',
-                fontFamily: 'inherit',
-                fontWeight: 500,
-                fontSize: 'var(--text-sm)',
-                cursor: 'pointer',
-                transition: 'all 0.2s',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '6px'
+                background: showFavoritesOnly ? '#FFD93D' : '#F0F4FF',
+                borderColor: showFavoritesOnly ? '#FFD93D' : 'rgba(0,0,0,0.05)',
+                color: '#2B2D42',
+                borderRadius: '24px',
+                padding: '12px 24px'
               }}
             >
-              <span>{showFavoritesOnly ? '★' : '☆'}</span> Sadece Favoriler
+              <span>{showFavoritesOnly ? '★' : '☆'}</span> {showFavoritesOnly ? 'Favorites Only' : 'Show All'}
             </button>
           </div>
           
@@ -65,7 +57,6 @@ export function HistoryPage() {
               </span>
             </div>
           )}
-        </div>
 
         {historyLoading && (
           <div
@@ -111,8 +102,12 @@ export function HistoryPage() {
                 key={item.id}
                 className="card card--interactive"
                 style={{
-                  animation: `fadeIn 0.25s ease both`,
-                  animationDelay: `${i * 40}ms`,
+                  animation: `fade-up-bubbly 0.4s ease both`,
+                  animationDelay: `${i * 50}ms`,
+                  background: '#FFFFFF',
+                  borderRadius: '32px',
+                  padding: 'var(--space-10)',
+                  border: '2px solid rgba(0,0,0,0.05)'
                 }}
                 onClick={() => navigate(`/itinerary/${item.id}`)}
                 role="button"
