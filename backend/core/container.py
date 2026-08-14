@@ -30,7 +30,8 @@ from backend.application.ports.trace_repo_port import ITraceRepository
 from backend.infrastructure.repositories.json_checkpoint_repo import JSONFileCheckpointRepository
 from backend.infrastructure.repositories.json_trace_repo import JSONFileTraceRepository
 import os
-from backend.infrastructure.adapters.online_stubs import POIAdapter, WeatherAdapter
+from backend.infrastructure.adapters.online_stubs import POIAdapter
+from backend.application.adapters.weather_adapter import WeatherAdapter
 from backend.infrastructure.knowledge_base.ingestion_service import IngestionService
 from backend.infrastructure.persistence.sqlite_itinerary_repo import SQLiteItineraryRepository
 from backend.infrastructure.vector_store.chroma_adapter import ChromaAdapter
