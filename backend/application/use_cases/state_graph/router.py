@@ -25,6 +25,13 @@ def route_after_parser(state: WorkflowState) -> str:
     """
     if state.status == "failed":
         return "failed"
+    return "optimizer"
+
+
+def route_after_optimizer(state: WorkflowState) -> str:
+    """
+    After the Optimizer node, always proceed to the Validator.
+    """
     return "validator"
 
 

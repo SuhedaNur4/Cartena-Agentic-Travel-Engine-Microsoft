@@ -113,7 +113,7 @@ async def test_graph_valid_path(
     final_state = save_calls[-1][0][1]
 
     assert final_state is not None
-    assert final_state.visited_nodes == ["planner", "constraint_analysis", "retriever", "generator", "parser", "validator", "finalize"]
+    assert final_state.visited_nodes == ["constraint_analysis", "planner", "retriever", "generator", "parser", "optimizer", "validator", "finalize"]
     assert final_state.violation_report.is_valid is True
     assert final_state.repair_attempts == 0
 
@@ -139,26 +139,18 @@ async def test_graph_repair_path(
     use_case = GenerateItineraryUseCase(**mock_dependencies)
     
     async for _ in use_case.execute(mock_trip_request, workflow_id='test_wf'):
-
-    
         pass
 
-    
-    
-
-    
     save_calls = mock_dependencies['checkpoint_repo'].save.call_args_list
 
-    
     assert len(save_calls) > 0, 'State was never saved to checkpoint'
 
-    
     final_state = save_calls[-1][0][1]
 
     assert final_state is not None
     assert final_state.visited_nodes == [
-        "planner", "constraint_analysis", "retriever", "generator", "parser", "validator",
-        "repair", "generator", "parser", "validator",
+        "constraint_analysis", "planner", "retriever", "generator", "parser", "optimizer", "validator",
+        "repair", "generator", "parser", "optimizer", "validator",
         "finalize"
     ]
     assert final_state.repair_attempts == 1

@@ -32,6 +32,7 @@ from backend.domain.services import constraint_map as constraint_map_svc
 from backend.domain.services import itinerary_parser, prompt_builder
 from backend.domain.services.city import normalize_city
 from backend.domain.services.validator import ItineraryValidator
+from backend.domain.services.route_optimizer import RouteOptimizer
 
 logger = logging.getLogger(__name__)
 
@@ -52,10 +53,19 @@ async def planner_node(
     state.enter_node("planner")
     state.emit({"type": "stage", "name": "Understanding request"})
 
+    # Build context for adapters
+    adapter_context = {}
+    if state.registry_context:
+        adapter_context["lat"] = state.registry_context.get("lat")
+        adapter_context["lon"] = state.registry_context.get("lon")
+    if state.request:
+        adapter_context["start_date"] = state.request.start_date
+        adapter_context["duration_days"] = state.request.duration_days
+
     for adapter in online_adapters or []:
         try:
             if await adapter.is_available():
-                extra = await adapter.fetch(state.request.query_text, {})
+                extra = await adapter.fetch(state.request.query_text, adapter_context)
                 state.online_context.extend(extra)
         except Exception as exc:  # noqa: BLE001
             logger.warning("Online adapter failed (non-fatal): %s", exc)
@@ -263,6 +273,38 @@ async def parser_node(
                 "days_parsed": len(state.itinerary.days) if state.itinerary else 0,
                 "parse_ok": state.itinerary is not None,
             },
+        )
+    )
+    return state
+
+
+# ── Node 5.5: Optimizer ───────────────────────────────────────────────────────
+
+
+async def optimize_node(state: WorkflowState) -> WorkflowState:
+    """
+    Applies K-Means clustering and TSP (Traveling Salesperson Problem)
+    to reorder the parsed itinerary activities geographically.
+    """
+    t0 = time.monotonic()
+    state.enter_node("optimizer")
+    state.emit({"type": "stage", "name": "Optimizing route geography"})
+
+    if state.itinerary is None:
+        return state
+
+    try:
+        # RouteOptimizer is purely synchronous and deterministic
+        state.itinerary = RouteOptimizer.optimize(state.itinerary)
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Optimizer failed (continuing without optimization): %s", exc)
+
+    state.record_trace(
+        TraceEvent(
+            node="optimizer",
+            timestamp=datetime.utcnow(),
+            duration_ms=(time.monotonic() - t0) * 1000,
+            metadata={},
         )
     )
     return state

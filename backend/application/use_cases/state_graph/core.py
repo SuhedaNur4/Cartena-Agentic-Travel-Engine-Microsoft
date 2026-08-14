@@ -48,12 +48,14 @@ from backend.application.use_cases.state_graph.nodes import (
     parser_node,
     planner_node,
     retriever_node,
+    optimize_node,
     validator_node,
     repair_node,
 )
 from backend.application.use_cases.state_graph.resolver_node import resolver_node
 from backend.application.use_cases.state_graph.router import (
     route_after_parser,
+    route_after_optimizer,
     route_after_validator,
 )
 from backend.application.use_cases.state_graph.state import WorkflowState
@@ -193,9 +195,10 @@ class StateGraphEngine:
 
         try:
             # ── Phase 1: Context Gathering ─────────────────────────────────────
-            if skip and state.resume_from_node == "planner": skip = False
+            if skip and state.resume_from_node == "resolver": skip = False
             if not skip:
-                state = await planner_node(state, self._online_adapters)
+                if self._registry_resolver:
+                    state = await resolver_node(state, self._registry_resolver)
                 await save_checkpoint("constraint_analysis")
                 async for event in drain():
                     yield event
@@ -203,14 +206,13 @@ class StateGraphEngine:
             if skip and state.resume_from_node == "constraint_analysis": skip = False
             if not skip:
                 state = await constraint_node(state)
-                await save_checkpoint("resolver")
+                await save_checkpoint("planner")
                 async for event in drain():
                     yield event
 
-            if skip and state.resume_from_node == "resolver": skip = False
+            if skip and state.resume_from_node == "planner": skip = False
             if not skip:
-                if self._registry_resolver:
-                    state = await resolver_node(state, self._registry_resolver)
+                state = await planner_node(state, self._online_adapters)
                 await save_checkpoint("retriever")
                 async for event in drain():
                     yield event
@@ -239,6 +241,18 @@ class StateGraphEngine:
 
                     next_after_parser = route_after_parser(state)
                     if next_after_parser == "failed":
+                        await _save_trace("FAILED")
+                        return
+                    await save_checkpoint("optimizer")
+
+                if skip and state.resume_from_node == "optimizer": skip = False
+                if not skip:
+                    state = await optimize_node(state)
+                    async for event in drain():
+                        yield event
+                        
+                    next_after_optimizer = route_after_optimizer(state)
+                    if next_after_optimizer == "failed":
                         await _save_trace("FAILED")
                         return
                     await save_checkpoint("validator")
