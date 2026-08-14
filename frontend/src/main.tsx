@@ -7,9 +7,7 @@ import { PlannerPage } from './pages/PlannerPage'
 import { HistoryPage } from './pages/HistoryPage'
 import { ItineraryGenerationPage } from './pages/ItineraryGenerationPage'
 import { ItineraryPage } from './pages/ItineraryPage'
-import { SettingsPage } from './pages/SettingsPage'
-import { DestinationsPage } from './pages/DestinationsPage'
-import { WorldPage } from './pages/WorldPage'
+import { MyJourney } from './pages/MyJourney'
 
 const router = createBrowserRouter([
   {
@@ -18,9 +16,7 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <PlannerPage /> },
       { path: 'history', element: <HistoryPage /> },
-      { path: 'destinations', element: <DestinationsPage /> },
-      { path: 'world', element: <WorldPage /> },
-      { path: 'settings', element: <SettingsPage /> },
+      { path: 'my-journey', element: <MyJourney /> },
       { path: 'itinerary/new', element: <ItineraryGenerationPage /> },
       { path: 'itinerary/:id', element: <ItineraryPage /> },
     ],
