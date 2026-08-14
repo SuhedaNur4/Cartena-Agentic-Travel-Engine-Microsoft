@@ -22,7 +22,28 @@ function mapsUrl(location: string, destination?: string): string {
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
 }
 
-export function DayCard({ day: initialDay, index, destination, itineraryId }: DayCardProps) {
+function calcDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
+  const R = 6371
+  const dLat = (lat2 - lat1) * Math.PI / 180
+  const dLon = (lon2 - lon1) * Math.PI / 180
+  const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
+            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+            Math.sin(dLon/2) * Math.sin(dLon/2)
+  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a))
+  return R * c
+}
+
+function estimateTransit(distKm: number): { mode: string, icon: string, text: string } {
+  if (distKm < 2.5) {
+    const mins = Math.ceil((distKm / 5) * 60)
+    return { mode: 'walk', icon: '🚶', text: `${mins} min walk` }
+  } else {
+    const mins = Math.ceil((distKm / 25) * 60)
+    return { mode: 'transit', icon: '🚇', text: `${mins} min transit` }
+  }
+}
+
+export function DayCard({ day: initialDay, destination, itineraryId }: DayCardProps) {
   const [day, setDay] = useState(initialDay)
   const [isEditing, setIsEditing] = useState(false)
   
@@ -30,7 +51,6 @@ export function DayCard({ day: initialDay, index, destination, itineraryId }: Da
   const { regenerate, abort, isRegenerating, currentStage, error: regenError, regeneratedDay } = useRegenerateDay()
 
   useEffect(() => {
-    
     return () => abort()
   }, [abort])
 
@@ -46,7 +66,7 @@ export function DayCard({ day: initialDay, index, destination, itineraryId }: Da
       setDay(updatedDay)
       setIsEditing(false)
     } catch (e) {
-      
+      //
     }
   }
 
@@ -55,57 +75,69 @@ export function DayCard({ day: initialDay, index, destination, itineraryId }: Da
   }
 
   return (
-    <div style={{ display: 'flex', flexDirection: index % 2 === 0 ? 'row' : 'row-reverse', alignItems: 'flex-start', justifyContent: 'center', marginBottom: '60px', position: 'relative', width: '100%', gap: '40px' }}>
+    <div style={{ display: 'flex', position: 'relative', width: '100%', paddingLeft: '80px' }}>
+      
+      {/* ── THE ROADMAP DOT ─────────────────────────────────────────────────── */}
+      <div style={{ 
+        position: 'absolute', 
+        left: '27px', 
+        top: '40px', 
+        width: '32px', 
+        height: '32px', 
+        borderRadius: '50%', 
+        background: '#FFFFFF', 
+        border: '6px solid #FFD93D', 
+        zIndex: 2,
+        boxShadow: '0 4px 0 rgba(0,0,0,0.05)'
+      }} />
 
-      <div style={{ position: 'absolute', left: '50%', transform: 'translateX(-50%)', top: '24px', zIndex: 2 }}>
-        <div style={{ width: '56px', height: '56px', borderRadius: '50%', background: '#F06B04', color: '#fff', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 0 6px rgba(240,107,4,.18)' }}>
-          <span style={{ fontFamily: '"DM Sans", sans-serif', fontWeight: 600, fontSize: '8px', letterSpacing: '.1em' }}>DAY</span>
-          <span style={{ fontFamily: '"Yeseva One", serif', fontSize: '20px', lineHeight: 0.9 }}>{day.day_number}</span>
-        </div>
-      </div>
-
-      <div style={{ width: 'calc(50% - 80px)', display: 'flex', justifyContent: index % 2 === 0 ? 'flex-end' : 'flex-start' }}>
-        <div style={{ width: '100%', maxWidth: '400px', borderRadius: '16px', overflow: 'hidden', background: 'rgba(245,236,210,.06)', border: '1px solid rgba(245,236,210,.14)', textAlign: 'left' }}>
-          
-          <div style={{ height: '150px', background: 'linear-gradient(180deg, rgba(0,0,0,0) 0%, rgba(0,0,0,0.7) 100%), #2a4a3c', position: 'relative' }}>
-            <div style={{ position: 'absolute', left: '16px', bottom: '16px', right: '16px', fontFamily: '"Yeseva One", serif', fontStyle: 'italic', fontSize: '18px', color: '#F5ECD2', textShadow: '0 2px 12px rgba(0,0,0,.8)', display: '-webkit-box', WebkitLineClamp: 3, WebkitBoxOrient: 'vertical', overflow: 'hidden', lineHeight: 1.3 }}>
-              {day.title || `Day ${day.day_number}`}
+      <div className="card" style={{ display: 'flex', flexDirection: 'column', position: 'relative', width: '100%', background: '#FFFFFF' }}>
+        
+        {/* Editorial Day Header */}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)', marginBottom: 'var(--space-8)', paddingBottom: 'var(--space-6)', borderBottom: '2px dashed rgba(0,0,0,0.05)' }}>
+          <div style={{ fontFamily: 'var(--font-editorial)', fontSize: '3.5rem', color: '#FF6B6B', fontWeight: 800, lineHeight: 0.8 }}>
+            {String(day.day_number).padStart(2, '0')}
+          </div>
+          <div style={{ flex: 1 }}>
+            <div style={{ fontFamily: 'var(--font-ui)', fontWeight: 700, fontSize: '0.875rem', color: 'var(--color-text-secondary)', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '4px' }}>
+              Day {day.day_number}
             </div>
-            
-            <div className="no-print" style={{ position: 'absolute', right: '14px', top: '14px', display: 'flex', gap: '8px' }}>
-              {!isEditing && !isRegenerating && (
-                <>
-                  <button onClick={() => setIsEditing(true)} style={{ background: 'rgba(0,0,0,0.5)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 'bold' }}>Edit</button>
-                  <button onClick={handleRegenerate} style={{ background: 'rgba(0,0,0,0.5)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 'bold' }}>
-                    Regenerate
-                  </button>
-                </>
-              )}
-              {isRegenerating && (
-                <button onClick={abort} style={{ background: 'rgba(255,0,0,0.5)', color: '#fff', border: '1px solid rgba(255,255,255,0.3)', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', fontSize: '11px', fontWeight: 'bold' }}>
-                  Cancel
-                </button>
-              )}
+            <div style={{ fontFamily: 'var(--font-editorial)', fontSize: 'var(--text-3xl)', color: 'var(--color-text)', fontWeight: 700, letterSpacing: '-0.5px' }}>
+              {day.title || 'Exploring'}
             </div>
           </div>
           
-          {regenError && (
-             <div role="alert" style={{ padding: '12px', background: 'rgba(255,0,0,0.1)', color: '#ff6b6b', fontSize: '12px', borderBottom: '1px solid rgba(245,236,210,.14)' }}>
-               Regeneration error: {regenError}
-             </div>
-          )}
+          <div className="no-print" style={{ display: 'flex', gap: '8px', alignSelf: 'center' }}>
+            {!isEditing && !isRegenerating && (
+              <>
+                <button className="btn btn-secondary btn-sm" onClick={() => setIsEditing(true)}>Edit</button>
+                <button className="btn btn-secondary btn-sm" onClick={handleRegenerate}>Regenerate</button>
+              </>
+            )}
+            {isRegenerating && (
+              <button className="btn btn-ghost btn-sm" style={{ color: 'var(--color-error)' }} onClick={abort}>Cancel</button>
+            )}
+          </div>
+        </div>
+        
+        {regenError && (
+          <div role="alert" style={{ padding: '12px', background: 'var(--color-error-bg)', color: 'var(--color-error)', fontSize: '14px', borderRadius: 'var(--radius-sm)', marginBottom: 'var(--space-4)', fontWeight: 600 }}>
+            Regeneration error: {regenError}
+          </div>
+        )}
 
-          {isRegenerating ? (
-            <div style={{ padding: '40px 20px', textAlign: 'center' }}>
-              <div style={{ display: 'inline-block', width: '24px', height: '24px', border: '3px solid rgba(240,107,4,0.3)', borderRadius: '50%', borderTopColor: '#F06B04', animation: 'spin 1s linear infinite' }} />
-              <div style={{ marginTop: '16px', fontFamily: '"DM Sans", sans-serif', fontSize: '13px', color: 'rgba(245,236,210,.7)' }}>
-                Regenerating day...
-              </div>
-              <div style={{ marginTop: '4px', fontFamily: '"DM Sans", sans-serif', fontSize: '11px', color: '#2C9FC7', fontWeight: 'bold' }}>
-                {currentStage}
-              </div>
+        {isRegenerating ? (
+          <div style={{ padding: '40px 20px', textAlign: 'center' }}>
+            <div className="spinner" style={{ margin: '0 auto', borderTopColor: 'var(--color-brand)' }} />
+            <div style={{ marginTop: '16px', fontFamily: 'var(--font-ui)', fontSize: '16px', color: 'var(--color-text)', fontWeight: 600 }}>
+              Curating new experience...
             </div>
-          ) : isEditing ? (
+            <div style={{ marginTop: '4px', fontFamily: 'var(--font-ui)', fontSize: '14px', color: 'var(--color-brand)', fontWeight: 700 }}>
+              {currentStage}
+            </div>
+          </div>
+        ) : isEditing ? (
+          <div style={{ padding: '0 20px 20px' }}>
             <DayEditor 
               day={day} 
               onSave={handleSave} 
@@ -113,79 +145,98 @@ export function DayCard({ day: initialDay, index, destination, itineraryId }: Da
               isSaving={isUpdating} 
               error={updateError}
             />
-          ) : (
-            <div style={{ padding: '18px 20px 20px' }}>
+          </div>
+        ) : (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 'var(--space-8)' }}>
+            
+            {TIME_SLOTS.map(({ key, label }, idx) => {
+              const slot = day[key]
+              if (!slot?.description) return null
               
-              <div style={{ marginTop: '14px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-                {TIME_SLOTS.map(({ key, label }) => {
-                  const slot = day[key]
-                  if (!slot?.description) return null
-                  return (
-                    <div key={key} style={{ display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
-                      <div style={{ flex: 'none', width: '64px', fontFamily: '"DM Sans", sans-serif', fontWeight: 700, fontSize: '11px', color: '#2C9FC7', textTransform: 'uppercase', letterSpacing: '.06em', paddingTop: '2px' }}>
-                        {label}
+              let transitBadge = null
+              if (idx < TIME_SLOTS.length - 1) {
+                const nextKey = TIME_SLOTS[idx + 1].key
+                const nextSlot = day[nextKey]
+                if (slot.lat && slot.lon && nextSlot?.lat && nextSlot?.lon) {
+                  const dist = calcDistanceKm(slot.lat, slot.lon, nextSlot.lat, nextSlot.lon)
+                  if (dist > 0.1) {
+                    const est = estimateTransit(dist)
+                    transitBadge = (
+                      <div style={{ 
+                        position: 'absolute', right: '-16px', top: '50%', transform: 'translateY(-50%)', zIndex: 10,
+                        background: 'var(--color-surface)', border: '1px solid var(--color-border)', 
+                        borderRadius: 'var(--radius-pill)', padding: '4px 10px', fontSize: '12px',
+                        fontWeight: 600, color: 'var(--color-text-secondary)', boxShadow: '0 2px 4px rgba(0,0,0,0.05)',
+                        display: 'flex', alignItems: 'center', gap: '4px'
+                      }}>
+                        {est.icon} {est.text}
                       </div>
-                      <div style={{ flex: 1 }}>
-                        <div style={{ fontFamily: '"DM Sans", sans-serif', fontWeight: 400, fontSize: '13px', lineHeight: 1.45, color: 'rgba(245,236,210,.7)', marginTop: '2px' }}>
-                          {slot.description}
-                        </div>
-                        
-                        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', marginTop: '8px' }}>
-                          {slot.location && (
-                            <a href={mapsUrl(slot.location, destination)} target="_blank" rel="noopener noreferrer" style={{ textDecoration: 'none', fontFamily: '"DM Sans", sans-serif', fontWeight: 500, fontSize: '11px', color: 'rgba(245,236,210,.8)', background: 'rgba(245,236,210,.09)', border: '1px solid rgba(245,236,210,.14)', padding: '3px 9px', borderRadius: '9999px' }}>
-                              {slot.location}
-                            </a>
-                          )}
-                          {slot.duration_estimate && (
-                            <span style={{ fontFamily: '"DM Sans", sans-serif', fontWeight: 500, fontSize: '11px', color: 'rgba(245,236,210,.8)', background: 'rgba(245,236,210,.09)', border: '1px solid rgba(245,236,210,.14)', padding: '3px 9px', borderRadius: '9999px' }}>
-                              {slot.duration_estimate}
-                            </span>
-                          )}
-                          {slot.cost_estimate && (
-                            <span style={{ fontFamily: '"DM Sans", sans-serif', fontWeight: 500, fontSize: '11px', color: 'rgba(245,236,210,.8)', background: 'rgba(245,236,210,.09)', border: '1px solid rgba(245,236,210,.14)', padding: '3px 9px', borderRadius: '9999px' }}>
-                              {slot.cost_estimate}
-                            </span>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  )
-                })}
-              </div>
+                    )
+                  }
+                }
+              }
 
-              {(day.meals.breakfast || day.meals.lunch || day.meals.dinner) && (
-                <div style={{ marginTop: '20px', paddingTop: '20px', borderTop: '1px solid rgba(245,236,210,.14)' }}>
-                  <div style={{ fontFamily: '"DM Sans", sans-serif', fontWeight: 600, fontSize: '12px', color: '#FBB728', letterSpacing: '.05em', marginBottom: '10px' }}>Yemekler</div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
-                    {(['breakfast', 'lunch', 'dinner'] as const).map((meal) => {
-                      const text = day.meals[meal]
-                      if (!text) return null
-                      return (
-                        <div key={meal} style={{ display: 'flex', gap: '12px', alignItems: 'flex-start' }}>
-                          <div style={{ flex: 'none', width: '64px', fontFamily: '"DM Sans", sans-serif', fontWeight: 700, fontSize: '11px', color: '#2C9FC7', textTransform: 'uppercase', letterSpacing: '.06em', paddingTop: '2px' }}>
-                            {meal}
-                          </div>
-                          <div style={{ flex: 1, fontFamily: '"DM Sans", sans-serif', fontWeight: 400, fontSize: '13px', lineHeight: 1.45, color: 'rgba(245,236,210,.7)' }}>
-                            {text}
-                          </div>
-                        </div>
-                      )
-                    })}
+              return (
+                <div key={key} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', background: 'var(--color-bg)', padding: 'var(--space-6)', borderRadius: 'var(--radius-md)', position: 'relative' }}>
+                  {transitBadge}
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                    <div style={{ width: '12px', height: '12px', borderRadius: '50%', background: 'var(--color-brand)' }} />
+                    <div style={{ fontFamily: 'var(--font-ui)', fontWeight: 700, fontSize: '0.875rem', color: 'var(--color-text-secondary)', textTransform: 'uppercase', letterSpacing: '1px' }}>
+                      {label}
+                    </div>
+                  </div>
+                  
+                  <div style={{ fontFamily: 'var(--font-ui)', fontSize: '1rem', lineHeight: 1.6, color: 'var(--color-text)', fontWeight: 500 }}>
+                    {slot.description}
+                  </div>
+                  
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: 'auto', paddingTop: '16px' }}>
+                    {slot.location && (
+                      <a href={mapsUrl(slot.location, destination)} target="_blank" rel="noopener noreferrer" className="tag" style={{ background: '#FFFFFF', padding: '6px 16px', fontSize: '13px' }}>
+                        <span style={{ color: 'var(--color-primary)' }}>📍</span> {slot.location}
+                      </a>
+                    )}
+                    {slot.duration_estimate && (
+                      <span className="tag" style={{ background: '#FFFFFF', padding: '6px 16px', fontSize: '13px' }}>
+                        <span style={{ color: '#4CAF50' }}>⏱</span> {slot.duration_estimate}
+                      </span>
+                    )}
+                    {slot.cost_estimate && (
+                      <span className="tag" style={{ background: '#FFFFFF', padding: '6px 16px', fontSize: '13px' }}>
+                        <span style={{ color: '#FFD93D' }}>💰</span> {slot.cost_estimate}
+                      </span>
+                    )}
                   </div>
                 </div>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
+              )
+            })}
+          </div>
+        )}
 
-      <div style={{ width: 'calc(50% - 80px)' }}></div>
-      <style>{`
-        @keyframes spin {
-          0% { transform: rotate(0deg); }
-          100% { transform: rotate(360deg); }
-        }
-      `}</style>
+        {!isEditing && !isRegenerating && (day.meals.breakfast || day.meals.lunch || day.meals.dinner) && (
+          <div style={{ marginTop: 'var(--space-8)', paddingTop: 'var(--space-6)', borderTop: '2px dashed rgba(0,0,0,0.05)' }}>
+            <div style={{ fontFamily: 'var(--font-ui)', fontWeight: 700, fontSize: '0.875rem', color: 'var(--color-text)', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: 'var(--space-4)' }}>
+              🍽️ Dining Recommendations
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 'var(--space-6)' }}>
+              {(['breakfast', 'lunch', 'dinner'] as const).map((meal) => {
+                const text = day.meals[meal]
+                if (!text) return null
+                return (
+                  <div key={meal}>
+                    <div style={{ fontFamily: 'var(--font-ui)', fontWeight: 700, fontSize: '0.75rem', color: 'var(--color-text-secondary)', textTransform: 'capitalize', marginBottom: '4px', letterSpacing: '1px' }}>
+                      {meal}
+                    </div>
+                    <div style={{ fontFamily: 'var(--font-ui)', fontSize: '0.95rem', lineHeight: 1.5, color: 'var(--color-text)', fontWeight: 500 }}>
+                      {text}
+                    </div>
+                  </div>
+                )
+              })}
+            </div>
+          </div>
+        )}
+      </div>
     </div>
   )
 }

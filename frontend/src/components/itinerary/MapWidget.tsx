@@ -25,7 +25,12 @@ export function MapWidget({ destination, markers = [] }: MapWidgetProps) {
     const fetchCoords = async () => {
       try {
         const query = encodeURIComponent(destination)
-        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${query}&limit=1`)
+        const res = await fetch(`https://nominatim.openstreetmap.org/search?format=json&q=${query}&limit=1`, {
+          headers: {
+            'Accept-Language': 'en-US,en;q=0.9',
+            'User-Agent': 'Cartena/1.0 (contact@cartena.app)'
+          }
+        })
         if (!res.ok) throw new Error('Network response was not ok')
         
         const data = await res.json()
