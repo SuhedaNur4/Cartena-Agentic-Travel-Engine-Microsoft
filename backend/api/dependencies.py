@@ -53,3 +53,7 @@ def get_toggle_favorite_use_case(request: Request) -> ToggleFavoriteUseCase:
 
 def get_resume_workflow_use_case(request: Request) -> ResumeWorkflowUseCase:
     return _get_container(request).resume_workflow
+
+
+def get_destination_resolver(request: Request):
+    return _get_container(request).registry_resolver

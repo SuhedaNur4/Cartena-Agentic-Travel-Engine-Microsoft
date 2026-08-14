@@ -36,9 +36,23 @@ class TripContextValidator:
         return cls._airports
 
     @classmethod
-    def validate(cls, context: TripContext, destinations: tuple[str, ...]) -> TripContextValidationResult:
+    async def validate(cls, context: TripContext, destinations: tuple[str, ...], resolver: Any = None) -> TripContextValidationResult:
         violations: list[TripContextViolation] = []
         airports = cls._load_airports()
+
+        # 0. Check if destinations are resolvable
+        if resolver:
+            for dest in destinations:
+                resolved = await resolver.resolve(dest)
+                if not resolved:
+                    violations.append(
+                        TripContextViolation(
+                            code="UNRESOLVABLE_DESTINATION",
+                            message=f"Could not locate destination '{dest}' on the map. Please check your spelling or use a more recognizable city name.",
+                            suggestion=f"Try removing {dest} or replacing it with a nearby larger city.",
+                            is_hard_block=True
+                        )
+                    )
 
         # 1. Dates inconsistency
         if context.departure_date and context.return_date:

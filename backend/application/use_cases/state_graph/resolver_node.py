@@ -27,14 +27,24 @@ async def resolver_node(
         return state
         
     contexts = []
+    first_lat = None
+    first_lon = None
+    
     for dest_name in state.request.destinations:
         ctx = await resolver.resolve(dest_name)
         if ctx:
             contexts.append(ctx.grounding_text)
+            if first_lat is None:
+                first_lat = ctx.lat
+                first_lon = ctx.lon
             
     if contexts:
         # Join multiple destination contexts if it's a multi-city trip
-        state.registry_context = {"grounding": " ".join(contexts)}
+        state.registry_context = {
+            "grounding": " ".join(contexts),
+            "lat": first_lat,
+            "lon": first_lon
+        }
     else:
         state.registry_context = {}
 

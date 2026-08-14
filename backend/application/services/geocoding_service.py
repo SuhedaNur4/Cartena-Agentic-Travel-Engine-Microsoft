@@ -1,11 +1,14 @@
-"""
-Geocoding Service for Travel Memory location search.
-Provides an isolated boundary for geographic lookups, completely separate
-from the itinerary generation's KnowledgeService.
-"""
-
-from typing import Any
+import json
+import logging
+import sqlite3
+import urllib.parse
 from dataclasses import dataclass
+from pathlib import Path
+
+import httpx
+
+logger = logging.getLogger(__name__)
+
 
 @dataclass
 class GeocodingResult:
@@ -18,44 +21,71 @@ class GeocodingResult:
 class GeocodingService:
     """
     Service responsible for converting location strings (e.g. 'Tokyo') 
-    into coordinates for the Travel Memory map.
-    MVP implementation uses a static dictionary. Later, this can be 
-    upgraded to use Google Maps Geocoding API or similar.
+    into coordinates using OpenStreetMap Nominatim with SQLite caching.
     """
     
-    # MVP static lookup table
-    _MOCK_DB = {
-        "tokyo": GeocodingResult(city="Tokyo", country="Japan", latitude=35.6762, longitude=139.6503),
-        "paris": GeocodingResult(city="Paris", country="France", latitude=48.8566, longitude=2.3522),
-        "new york": GeocodingResult(city="New York", country="USA", latitude=40.7128, longitude=-74.0060),
-        "london": GeocodingResult(city="London", country="UK", latitude=51.5074, longitude=-0.1278),
-        "istanbul": GeocodingResult(city="Istanbul", country="Turkey", latitude=41.0082, longitude=28.9784),
-        "rome": GeocodingResult(city="Rome", country="Italy", latitude=41.9028, longitude=12.4964),
-        "berlin": GeocodingResult(city="Berlin", country="Germany", latitude=52.5200, longitude=13.4050),
-        "sydney": GeocodingResult(city="Sydney", country="Australia", latitude=-33.8688, longitude=151.2093),
-        "rio de janeiro": GeocodingResult(city="Rio de Janeiro", country="Brazil", latitude=-22.9068, longitude=-43.1729),
-        "cape town": GeocodingResult(city="Cape Town", country="South Africa", latitude=-33.9249, longitude=18.4241),
-        "japan": GeocodingResult(city=None, country="Japan", latitude=36.2048, longitude=138.2529),
-        "france": GeocodingResult(city=None, country="France", latitude=46.2276, longitude=2.2137),
-    }
+    def __init__(self, db_path: str = "backend/data/geocache.sqlite"):
+        self.db_path = db_path
+        self._init_db()
+        self._client = httpx.AsyncClient(
+            headers={"User-Agent": "Cartena/1.0 (contact@cartena.app)"},
+            timeout=5.0
+        )
+
+    def _init_db(self):
+        Path(self.db_path).parent.mkdir(parents=True, exist_ok=True)
+        with sqlite3.connect(self.db_path) as conn:
+            conn.execute('''
+                CREATE TABLE IF NOT EXISTS geocache (
+                    query TEXT PRIMARY KEY,
+                    data TEXT
+                )
+            ''')
+            
+    async def _fetch_from_api(self, query: str) -> GeocodingResult | None:
+        try:
+            url = f"https://nominatim.openstreetmap.org/search?format=json&q={urllib.parse.quote(query)}&limit=1&addressdetails=1"
+            response = await self._client.get(url)
+            response.raise_for_status()
+            data = response.json()
+            
+            if not data:
+                return None
+                
+            item = data[0]
+            lat = float(item["lat"])
+            lon = float(item["lon"])
+            address = item.get("address", {})
+            
+            city = address.get("city") or address.get("town") or address.get("village") or address.get("state")
+            country = address.get("country", "Unknown")
+            
+            return GeocodingResult(city=city, country=country, latitude=lat, longitude=lon)
+        except Exception as e:
+            logger.warning(f"Nominatim API failed for {query}: {e}")
+            return None
 
     async def search(self, query: str) -> GeocodingResult | None:
-        """
-        Searches for a location and returns its geographic details.
-        Returns None if not found.
-        """
         if not query:
             return None
             
         normalized_query = query.strip().lower()
         
-        # Simple exact match
-        if normalized_query in self._MOCK_DB:
-            return self._MOCK_DB[normalized_query]
-            
-        # Fallback: check if query is a substring of any key
-        for key, result in self._MOCK_DB.items():
-            if normalized_query in key or key in normalized_query:
-                return result
+        # Check cache
+        with sqlite3.connect(self.db_path) as conn:
+            row = conn.execute("SELECT data FROM geocache WHERE query = ?", (normalized_query,)).fetchone()
+            if row:
+                data = json.loads(row[0])
+                if not data: # Cached as 'not found'
+                    return None
+                return GeocodingResult(**data)
                 
-        return None
+        # Fetch from API
+        result = await self._fetch_from_api(normalized_query)
+        
+        # Save to cache (even if None, to prevent spamming failed queries)
+        with sqlite3.connect(self.db_path) as conn:
+            val = json.dumps(result.__dict__) if result else "null"
+            conn.execute("INSERT OR REPLACE INTO geocache (query, data) VALUES (?, ?)", (normalized_query, val))
+            
+        return result
