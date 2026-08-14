@@ -30,7 +30,7 @@ class TripContextDTO(BaseModel):
 class TripRequestDTO(BaseModel):
     """Input DTO for the /generate endpoint. Validated before reaching the use case."""
 
-    destination: str = Field(..., max_length=100, examples=["Paris"])
+    destination: str | None = Field(default=None, max_length=100, examples=["Paris"])
     destinations: list[str] | None = Field(default=None, examples=[["Tokyo", "Kyoto"]])
     duration_days: int = Field(..., ge=1, le=30, examples=[5])
     budget: BudgetLevel = Field(..., examples=[BudgetLevel.MEDIUM])

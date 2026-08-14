@@ -13,10 +13,11 @@ import logging
 from fastapi import APIRouter, Depends
 from fastapi.responses import StreamingResponse
 
-from backend.api.dependencies import get_generate_use_case
+from backend.api.dependencies import get_generate_use_case, get_destination_resolver
 from backend.api.schemas.requests import TripRequestDTO
 from backend.application.use_cases.generate_itinerary import GenerateItineraryUseCase
 from backend.domain.services.trip_context_validator import TripContextValidator
+from backend.domain.services.destination_resolver import DestinationResolver
 from fastapi import HTTPException
 
 logger = logging.getLogger(__name__)
@@ -31,6 +32,7 @@ router = APIRouter()
 async def generate_itinerary(
     body: TripRequestDTO,
     use_case: GenerateItineraryUseCase = Depends(get_generate_use_case),
+    resolver: DestinationResolver = Depends(get_destination_resolver),
 ) -> StreamingResponse:
     """
     Accepts trip parameters and streams the AI-generated itinerary via SSE.
@@ -44,7 +46,7 @@ async def generate_itinerary(
     trip_request = body.to_domain()
 
     if trip_request.trip_context:
-        result = TripContextValidator.validate(trip_request.trip_context, trip_request.destinations)
+        result = await TripContextValidator.validate(trip_request.trip_context, trip_request.destinations, resolver)
         if not result.is_valid:
             # We must fail fast with HTTP 422 before the stream starts
             raise HTTPException(

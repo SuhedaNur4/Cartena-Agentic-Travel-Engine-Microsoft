@@ -104,6 +104,11 @@ export function TripForm({ onGenerate, isGenerating, onCancel, engineOffline = f
     if (step === 1 && currentDestinations.length > 0) {
       setStep(2)
     } else if (step === 2) {
+      // Validate dates
+      if (departureDate && returnDate && new Date(returnDate) < new Date(departureDate)) {
+        alert("Return date cannot be earlier than departure date.");
+        return;
+      }
       generateDefaultLegs(currentDestinations)
       setStep(3)
     }
