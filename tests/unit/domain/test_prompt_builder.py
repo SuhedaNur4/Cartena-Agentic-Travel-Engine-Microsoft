@@ -55,7 +55,8 @@ def test_online_context_injected(basic_request):
 
 def test_user_prompt_requests_markdown(basic_request):
     system_prompt, user_prompt = build(basic_request, rag_chunks=[])
-    assert "Markdown" in user_prompt
+    assert "DO NOT output JSON" in user_prompt
+    assert "OUTPUT CONTRACT v2" in user_prompt
     assert "days" in system_prompt
 
 
