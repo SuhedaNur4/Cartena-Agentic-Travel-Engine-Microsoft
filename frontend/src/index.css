@@ -338,4 +338,31 @@ a:hover { color: var(--color-brand); }
 .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
 .no-print { display: block; }
-@media print { .no-print { display: none !important; } }
+@media print {
+  body {
+    background: white !important;
+    color: black !important;
+  }
+  .no-print, button, nav, .interactive-controls, .decorative-ui {
+    display: none !important;
+  }
+  .container {
+    max-width: 100% !important;
+    width: 100% !important;
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  .day-card {
+    page-break-inside: avoid;
+    break-inside: avoid;
+    border: 1px solid #ccc !important;
+    box-shadow: none !important;
+    margin-bottom: 2rem !important;
+  }
+  .leaflet-control-container {
+    display: none !important;
+  }
+  @page {
+    margin: 2cm;
+  }
+}
