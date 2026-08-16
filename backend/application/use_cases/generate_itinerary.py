@@ -62,6 +62,8 @@ class GenerateItineraryUseCase:
         allocation_engine: AllocationEngine | None = None,
         knowledge_service: KnowledgeService | None = None,
         registry_resolver: Any | None = None,
+        transport_service: Any | None = None,
+        route_leg_builder: Any | None = None,
     ) -> None:
         self._allocation_engine = allocation_engine
         self._knowledge_service = knowledge_service
@@ -76,6 +78,8 @@ class GenerateItineraryUseCase:
             checkpoint_repo=checkpoint_repo,
             trace_repo=trace_repo,
             registry_resolver=registry_resolver,
+            transport_service=transport_service,
+            route_leg_builder=route_leg_builder,
         )
 
     async def execute(

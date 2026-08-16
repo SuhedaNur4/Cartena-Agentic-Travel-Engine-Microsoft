@@ -159,6 +159,14 @@ def build(settings: Settings) -> Container:
     
     allocation_engine = AllocationEngine(llm_client=llm_client)
 
+    from backend.application.services.geocoding_service import GeocodingService
+    from backend.application.services.route_leg_builder import RouteLegBuilder
+    from backend.application.services.transport_research_service import TransportResearchService
+
+    geocoding_service = GeocodingService(db_path=os.path.join(os.path.dirname(settings.sqlite_db_path), "geocache.sqlite"))
+    route_leg_builder = RouteLegBuilder(geocoding_service=geocoding_service)
+    transport_service = TransportResearchService(geocoding_service=geocoding_service)
+
     # ── Use cases ─────────────────────────────────────────────────────────────
     generate_uc = GenerateItineraryUseCase(
         llm_client=llm_client,
@@ -171,6 +179,8 @@ def build(settings: Settings) -> Container:
         allocation_engine=allocation_engine,
         knowledge_service=knowledge_service,
         registry_resolver=registry_resolver,
+        transport_service=transport_service,
+        route_leg_builder=route_leg_builder,
     )
     get_uc = GetItineraryUseCase(itinerary_repo)
     list_uc = ListItinerariesUseCase(itinerary_repo)

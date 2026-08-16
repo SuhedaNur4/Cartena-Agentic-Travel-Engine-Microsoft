@@ -28,6 +28,8 @@ from backend.application.ports.llm_port import ILLMClient
 from backend.application.ports.online_adapter_port import IOnlineAdapter
 from backend.application.ports.vector_store_port import IVectorStore
 from backend.application.use_cases.state_graph.state import TraceEvent, WorkflowState
+from backend.application.services.transport_research_service import TransportResearchService
+from backend.application.services.route_leg_builder import RouteLegBuilder
 from backend.domain.services import constraint_map as constraint_map_svc
 from backend.domain.services import itinerary_parser, prompt_builder
 from backend.domain.services.city import normalize_city
@@ -35,6 +37,90 @@ from backend.domain.services.validator import ItineraryValidator
 from backend.domain.services.route_optimizer import RouteOptimizer
 
 logger = logging.getLogger(__name__)
+
+
+# ── Node 0.5: Transport Research ─────────────────────────────────────────────
+
+
+async def transport_research_node(
+    state: WorkflowState,
+    transport_service: TransportResearchService | None = None,
+    route_leg_builder: RouteLegBuilder | None = None,
+) -> WorkflowState:
+    """
+    Evidence-based transport research node.
+    
+    1. Uses RouteLegBuilder to build deterministic legs (if not already set).
+    2. Calls TransportResearchService for each leg → TransportOption[].
+    3. Fetches CityTransportFact per destination from static DB.
+    4. Stores results in state for planner_node to inject into prompt.
+    
+    This node NEVER delegates transport decisions to LLM.
+    """
+    t0 = time.monotonic()
+    state.enter_node("transport_research")
+    state.emit({"type": "stage", "name": "Researching transport options"})
+
+    if not transport_service or not state.request:
+        logger.warning("transport_research_node: no service or request — skipping")
+        return state
+
+    req = state.request
+    destinations = list(req.destinations)
+
+    # Step 1: Build deterministic legs if trip_context doesn't already have them
+    if req.trip_context and not req.trip_context.travel_legs:
+        if route_leg_builder:
+            try:
+                built_legs = await route_leg_builder.build(req.trip_context, destinations)
+                import dataclasses
+                new_context = dataclasses.replace(req.trip_context, travel_legs=built_legs)
+                state.request = dataclasses.replace(req, trip_context=new_context)
+                logger.info(
+                    "transport_research_node: built %d legs deterministically", len(built_legs)
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("transport_research_node: leg builder failed: %s", exc)
+
+    # Step 2: Research each leg
+    legs = state.request.trip_context.travel_legs if state.request.trip_context else []
+    transport_opts: dict[str, list] = {}
+    for leg in legs:
+        key = f"{leg.from_destination}→{leg.to_destination}"
+        try:
+            options = await transport_service.research_leg(leg)
+            transport_opts[key] = options
+            logger.info("transport_research_node: %s → %d options", key, len(options))
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("transport_research_node: research failed for %s: %s", key, exc)
+    state.transport_options = transport_opts
+
+    # Step 3: Fetch city transport facts for each destination
+    facts = []
+    for city in destinations:
+        try:
+            fact = transport_service.get_city_transport_fact(city)
+            if fact:
+                facts.append(fact)
+                logger.info("transport_research_node: loaded city facts for %s", city)
+            else:
+                logger.debug("transport_research_node: no city facts for %s", city)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("transport_research_node: city fact failed for %s: %s", city, exc)
+    state.city_transport_facts = facts
+
+    state.record_trace(
+        TraceEvent(
+            node="transport_research",
+            timestamp=datetime.utcnow(),
+            duration_ms=(time.monotonic() - t0) * 1000,
+            metadata={
+                "legs_researched": len(transport_opts),
+                "city_facts_loaded": len(facts),
+            },
+        )
+    )
+    return state
 
 
 # ── Node 1: Planner ───────────────────────────────────────────────────────────
@@ -46,8 +132,8 @@ async def planner_node(
 ) -> WorkflowState:
     """
     Resolves any available online context (weather, POI stubs).
-    In the current MVP, all adapters are stubs and always return empty lists.
     Emits the first SSE stage event so the frontend shows progress immediately.
+    Also stores city_transport_facts in state for generator_node prompt injection.
     """
     t0 = time.monotonic()
     state.enter_node("planner")
@@ -199,6 +285,7 @@ async def generator_node(
             rag_chunks=state.rag_chunks,
             online_context=state.online_context,
             chunks_are_off_topic=state.kb_miss,
+            city_transport_facts=state.city_transport_facts or [],
         )
         state.system_prompt = system_prompt
         state.user_prompt = user_prompt

@@ -111,6 +111,12 @@ class WorkflowState:
     # ── SSE event stream (yielded to FastAPI) ──────────────────────────────────
     sse_events: list[dict] = field(default_factory=list)
 
+    # ── Evidence layer (transport research) ────────────────────────────────────
+    # transport_options: maps "FromCity→ToCity" to list of TransportOption
+    transport_options: dict[str, list[Any]] = field(default_factory=dict)
+    # city_transport_facts: list of CityTransportFact objects per destination
+    city_transport_facts: list[Any] = field(default_factory=list)
+
     def enter_node(self, name: str) -> None:
         """Called by each node on entry to keep observability fields up-to-date."""
         self.current_node = name
