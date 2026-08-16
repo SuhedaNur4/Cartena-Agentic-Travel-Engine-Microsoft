@@ -48,14 +48,19 @@ class _MealsSchema(BaseModel):
     breakfast: str = ""
     lunch: str = ""
     dinner: str = ""
+    breakfast_venue: str = ""
+    lunch_venue: str = ""
+    dinner_venue: str = ""
 
 
 class _DaySchema(BaseModel):
     day_number: int
     title: str = ""
+    city: str = ""              # Which city this day is in
     morning: _ActivitySchema = Field(default_factory=_ActivitySchema)
     afternoon: _ActivitySchema = Field(default_factory=_ActivitySchema)
     evening: _ActivitySchema = Field(default_factory=_ActivitySchema)
+    local_transport: str = ""   # Intra-city transport (LLM prose from evidence)
     meals: _MealsSchema = Field(default_factory=_MealsSchema)
     budget_estimate: str = "medium"
     tips: list[str] = Field(default_factory=list)
@@ -195,6 +200,7 @@ def _schema_day_to_domain(d: _DaySchema) -> Day:
     return Day(
         day_number=d.day_number,
         title=d.title,
+        city=d.city,
         morning=ActivityBlock(
             d.morning.description, d.morning.location,
             d.morning.why_recommended, d.morning.duration_estimate,
@@ -213,7 +219,11 @@ def _schema_day_to_domain(d: _DaySchema) -> Day:
             d.evening.cost_estimate, d.evening.reservation_needed,
             d.evening.transport_suggestion
         ),
-        meals=MealSuggestion(d.meals.breakfast, d.meals.lunch, d.meals.dinner),
+        local_transport=d.local_transport,
+        meals=MealSuggestion(
+            d.meals.breakfast, d.meals.lunch, d.meals.dinner,
+            d.meals.breakfast_venue, d.meals.lunch_venue, d.meals.dinner_venue,
+        ),
         budget_estimate=BudgetLevel(d.budget_estimate),
         tips=d.tips,
     )
@@ -222,11 +232,11 @@ def _schema_day_to_domain(d: _DaySchema) -> Day:
 # ── Strategy 2: Regex section-marker parsing ────────────────────────────────────
 
 _DAY_PATTERN = re.compile(
-    r"Day\s+(\d+)[:\-–]\s*(.+?)(?=Day\s+\d+[:\-–]|\Z)",
+    r"Day\s+(\d+)[:\-\u2013]\s*(.+?)(?=Day\s+\d+[:\-\u2013]|\Z)",
     re.DOTALL | re.IGNORECASE,
 )
 _SECTION_PATTERN = re.compile(
-    r"(Morning|Afternoon|Evening|Breakfast|Lunch|Dinner|Tips?)[:\-–]\s*(.+?)(?=Morning|Afternoon|Evening|Breakfast|Lunch|Dinner|Tips?|\Z)",
+    r"(City|Morning|Afternoon|Evening|Local Transport|Breakfast|Lunch|Dinner|Tips?)[:\-\u2013]\s*(.+?)(?=City|Morning|Afternoon|Evening|Local Transport|Breakfast|Lunch|Dinner|Tips?|\Z)",
     re.DOTALL | re.IGNORECASE,
 )
 
@@ -240,15 +250,17 @@ def _try_regex_parse(raw: str, expected_days: int) -> list[Day] | None:
     days: list[Day] = []
     for day_num_str, day_body in day_matches:
         sections = {
-            m.group(1).lower(): m.group(2).strip()
+            m.group(1).lower().replace(" ", "_"): m.group(2).strip()
             for m in _SECTION_PATTERN.finditer(day_body)
         }
         day = Day(
             day_number=int(day_num_str),
             title=day_body.split("\n")[0].strip()[:120],
+            city=sections.get("city", ""),
             morning=ActivityBlock(sections.get("morning", "")),
             afternoon=ActivityBlock(sections.get("afternoon", "")),
             evening=ActivityBlock(sections.get("evening", "")),
+            local_transport=sections.get("local_transport", ""),
             meals=MealSuggestion(
                 sections.get("breakfast", ""),
                 sections.get("lunch", ""),

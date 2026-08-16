@@ -73,6 +73,14 @@ _MIGRATIONS: list[tuple[str, str]] = [
         "allocation_mode",
         "ALTER TABLE itineraries ADD COLUMN allocation_mode TEXT NOT NULL DEFAULT 'AI'",
     ),
+    (
+        "trip_context_json",
+        "ALTER TABLE itineraries ADD COLUMN trip_context_json TEXT",
+    ),
+    (
+        "travel_legs_json",
+        "ALTER TABLE itineraries ADD COLUMN travel_legs_json TEXT",
+    ),
 ]
 
 
@@ -133,12 +141,41 @@ class SQLiteItineraryRepository(IItineraryRepository):
                     "reservation_needed": d.evening.reservation_needed,
                     "transport_suggestion": d.evening.transport_suggestion,
                 },
-                "meals": {"breakfast": d.meals.breakfast, "lunch": d.meals.lunch, "dinner": d.meals.dinner},
+                "city": getattr(d, "city", ""),
+                "local_transport": getattr(d, "local_transport", ""),
+                "meals": {
+                    "breakfast": d.meals.breakfast,
+                    "lunch": d.meals.lunch,
+                    "dinner": d.meals.dinner,
+                    "breakfast_venue": getattr(d.meals, "breakfast_venue", ""),
+                    "lunch_venue": getattr(d.meals, "lunch_venue", ""),
+                    "dinner_venue": getattr(d.meals, "dinner_venue", ""),
+                },
                 "budget_estimate": d.budget_estimate.value,
                 "tips": d.tips,
             }
             for d in itinerary.days
         ]
+
+        # Serialize trip_context if present
+        tc_json = None
+        if itinerary.trip_request.trip_context:
+            tc = itinerary.trip_request.trip_context
+            import dataclasses
+            # convert dates to isoformat strings
+            tc_dict = dataclasses.asdict(tc)
+            if tc_dict.get('departure_date'):
+                tc_dict['departure_date'] = tc_dict['departure_date'].isoformat()
+            if tc_dict.get('return_date'):
+                tc_dict['return_date'] = tc_dict['return_date'].isoformat()
+            tc_json = json.dumps(tc_dict)
+
+        # Serialize travel_legs if present
+        tl_json = None
+        if getattr(itinerary, "travel_legs", None):
+            import dataclasses
+            tl_list = [dataclasses.asdict(leg) for leg in itinerary.travel_legs]
+            tl_json = json.dumps(tl_list)
 
         async with aiosqlite.connect(self._db_path) as db:
             await self._ensure_schema(db)
@@ -148,8 +185,8 @@ class SQLiteItineraryRepository(IItineraryRepository):
                     (id, destination, duration_days, budget, interests, notes,
                      model_used, created_at, day_count, days_json, raw_response,
                      kb_miss, is_favorite, destinations_json, allocations_json,
-                     allocation_mode)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     allocation_mode, trip_context_json, travel_legs_json)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     itinerary.id,
@@ -168,6 +205,8 @@ class SQLiteItineraryRepository(IItineraryRepository):
                     json.dumps(getattr(itinerary, "destinations", list(itinerary.trip_request.destinations))),
                     json.dumps(getattr(itinerary.trip_request, "allocations", {})),
                     getattr(itinerary.trip_request, "allocation_mode", "AI"),
+                    tc_json,
+                    tl_json,
                 ),
             )
             await db.commit()
@@ -296,10 +335,15 @@ class SQLiteItineraryRepository(IItineraryRepository):
                     "lat": getattr(day.evening, "lat", None),
                     "lon": getattr(day.evening, "lon", None),
                 },
+                "city": getattr(day, "city", ""),
+                "local_transport": getattr(day, "local_transport", ""),
                 "meals": {
                     "breakfast": day.meals.breakfast,
                     "lunch": day.meals.lunch,
                     "dinner": day.meals.dinner,
+                    "breakfast_venue": getattr(day.meals, "breakfast_venue", ""),
+                    "lunch_venue": getattr(day.meals, "lunch_venue", ""),
+                    "dinner_venue": getattr(day.meals, "dinner_venue", ""),
                 },
                 "budget_estimate": day.budget_estimate.value,
                 "tips": day.tips,
@@ -342,6 +386,27 @@ class SQLiteItineraryRepository(IItineraryRepository):
         allocations = json.loads(row["allocations_json"]) if "allocations_json" in keys else {}
         allocation_mode = row["allocation_mode"] if "allocation_mode" in keys else "AI"
 
+        tc = None
+        if "trip_context_json" in keys and row["trip_context_json"]:
+            tc_dict = json.loads(row["trip_context_json"])
+            if tc_dict.get('departure_date'):
+                from datetime import date
+                tc_dict['departure_date'] = date.fromisoformat(tc_dict['departure_date'])
+            if tc_dict.get('return_date'):
+                from datetime import date
+                tc_dict['return_date'] = date.fromisoformat(tc_dict['return_date'])
+            
+            from backend.domain.models.trip_context import TripContext, TravelLeg, TransportMode
+            if 'travel_legs' in tc_dict:
+                legs = []
+                for leg_data in tc_dict['travel_legs']:
+                    if 'transport_mode' in leg_data:
+                        leg_data['transport_mode'] = TransportMode(leg_data['transport_mode'])
+                    legs.append(TravelLeg(**leg_data))
+                tc_dict['travel_legs'] = legs
+                
+            tc = TripContext(**tc_dict)
+
         trip_request = TripRequest(
             destinations=tuple(destinations),
             duration_days=row["duration_days"],
@@ -350,6 +415,7 @@ class SQLiteItineraryRepository(IItineraryRepository):
             notes=row["notes"],
             allocations=allocations,
             allocation_mode=allocation_mode,
+            trip_context=tc,
         )
 
         days_data: list[dict] = json.loads(row["days_json"])
@@ -390,10 +456,15 @@ class SQLiteItineraryRepository(IItineraryRepository):
                     lat=d["evening"].get("lat"),
                     lon=d["evening"].get("lon")
                 ),
+                city=d.get("city", ""),
+                local_transport=d.get("local_transport", ""),
                 meals=MealSuggestion(
                     d["meals"].get("breakfast", ""),
                     d["meals"].get("lunch", ""),
                     d["meals"].get("dinner", ""),
+                    d["meals"].get("breakfast_venue", ""),
+                    d["meals"].get("lunch_venue", ""),
+                    d["meals"].get("dinner_venue", ""),
                 ),
                 budget_estimate=BudgetLevel(d.get("budget_estimate", "medium")),
                 tips=d.get("tips", []),

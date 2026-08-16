@@ -32,6 +32,10 @@ class MealSuggestion:
     breakfast: str = ""
     lunch: str = ""
     dinner: str = ""
+    # Venue names extracted separately for Google Maps deep-links
+    breakfast_venue: str = ""
+    lunch_venue: str = ""
+    dinner_venue: str = ""
 
 
 @dataclass
@@ -46,6 +50,9 @@ class Day:
     meals: MealSuggestion
     budget_estimate: BudgetLevel
     tips: list[str] = field(default_factory=list)
+    # Evidence-based fields (set by TransportResearchService, not LLM)
+    city: str = ""              # Which city this day is in
+    local_transport: str = ""   # Intra-city transport guidance (LLM prose from evidence)
 
 
 @dataclass
