@@ -23,6 +23,8 @@ export interface TravelLeg {
 export interface TripContext {
   origin_city: string
   origin_country: string
+  return_city?: string
+  return_country?: string
   departure_date?: string
   return_date?: string
   departure_airport?: string
@@ -58,11 +60,16 @@ export interface MealSuggestion {
   breakfast: string
   lunch: string
   dinner: string
+  breakfast_venue?: string
+  lunch_venue?: string
+  dinner_venue?: string
 }
 
 export interface Day {
   day_number: number
   title: string
+  city?: string
+  local_transport?: string
   morning: ActivityBlock
   afternoon: ActivityBlock
   evening: ActivityBlock

@@ -177,7 +177,7 @@ export function DayCard({ day: initialDay, destination, itineraryId }: DayCardPr
               }
 
               return (
-                <div key={key} style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', background: 'var(--color-bg)', padding: 'var(--space-6)', borderRadius: 'var(--radius-md)', position: 'relative' }}>
+                <div key={key} className="day-card" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', background: 'var(--color-bg)', padding: 'var(--space-6)', borderRadius: 'var(--radius-md)', position: 'relative' }}>
                   {transitBadge}
                   <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                     <div style={{ width: '12px', height: '12px', borderRadius: '50%', background: 'var(--color-brand)' }} />
@@ -213,6 +213,22 @@ export function DayCard({ day: initialDay, destination, itineraryId }: DayCardPr
           </div>
         )}
 
+        {!isEditing && !isRegenerating && day.local_transport && (
+          <div style={{ marginTop: 'var(--space-8)', padding: 'var(--space-5)', background: '#F8F9FA', borderRadius: 'var(--radius-md)', border: '1px solid #E9ECEF' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
+              <div style={{ fontFamily: 'var(--font-ui)', fontWeight: 700, fontSize: '0.875rem', color: 'var(--color-text)', letterSpacing: '2px', textTransform: 'uppercase' }}>
+                🚇 Local Transport
+              </div>
+              <div style={{ background: '#E8F5E9', color: '#2E7D32', padding: '2px 8px', borderRadius: '4px', fontSize: '10px', fontWeight: 800, letterSpacing: '1px' }}>
+                VERIFIED
+              </div>
+            </div>
+            <div style={{ fontFamily: 'var(--font-ui)', fontSize: '0.95rem', lineHeight: 1.5, color: 'var(--color-text-secondary)', fontWeight: 500 }}>
+              {day.local_transport}
+            </div>
+          </div>
+        )}
+
         {!isEditing && !isRegenerating && (day.meals.breakfast || day.meals.lunch || day.meals.dinner) && (
           <div style={{ marginTop: 'var(--space-8)', paddingTop: 'var(--space-6)', borderTop: '2px dashed rgba(0,0,0,0.05)' }}>
             <div style={{ fontFamily: 'var(--font-ui)', fontWeight: 700, fontSize: '0.875rem', color: 'var(--color-text)', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: 'var(--space-4)' }}>
@@ -224,9 +240,15 @@ export function DayCard({ day: initialDay, destination, itineraryId }: DayCardPr
                 if (!text) return null
                 return (
                   <div key={meal}>
-                    <div style={{ fontFamily: 'var(--font-ui)', fontWeight: 700, fontSize: '0.75rem', color: 'var(--color-text-secondary)', textTransform: 'capitalize', marginBottom: '4px', letterSpacing: '1px' }}>
+                    <div style={{ fontFamily: 'var(--font-ui)', fontWeight: 700, fontSize: '0.75rem', color: 'var(--color-text-secondary)', textTransform: 'capitalize', marginBottom: '4px', letterSpacing: '1px', display: 'flex', alignItems: 'center', gap: '6px' }}>
                       {meal}
+                      <span style={{ background: '#FFF3E0', color: '#E65100', padding: '2px 6px', borderRadius: '4px', fontSize: '9px', fontWeight: 800 }}>AI SUGGESTION</span>
                     </div>
+                    {day.meals[`${meal}_venue` as keyof typeof day.meals] && (
+                      <div style={{ fontFamily: 'var(--font-ui)', fontWeight: 700, fontSize: '0.9rem', color: 'var(--color-brand)', marginBottom: '2px' }}>
+                        {day.meals[`${meal}_venue` as keyof typeof day.meals]}
+                      </div>
+                    )}
                     <div style={{ fontFamily: 'var(--font-ui)', fontSize: '0.95rem', lineHeight: 1.5, color: 'var(--color-text)', fontWeight: 500 }}>
                       {text}
                     </div>
