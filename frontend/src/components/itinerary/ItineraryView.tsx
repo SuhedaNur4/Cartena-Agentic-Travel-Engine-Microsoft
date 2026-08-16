@@ -44,13 +44,16 @@ export function ItineraryView({ itinerary }: ItineraryViewProps) {
 
   const handlePrint = () => window.print()
 
-  const markers = itinerary.days.flatMap(day => {
+  const dailyRoutes = itinerary.days.map(day => {
     const dayMarkers = []
-    if (day.morning.lat && day.morning.lon) dayMarkers.push({ label: day.morning.location || 'Morning', lat: day.morning.lat, lon: day.morning.lon })
-    if (day.afternoon.lat && day.afternoon.lon) dayMarkers.push({ label: day.afternoon.location || 'Afternoon', lat: day.afternoon.lat, lon: day.afternoon.lon })
-    if (day.evening.lat && day.evening.lon) dayMarkers.push({ label: day.evening.location || 'Evening', lat: day.evening.lat, lon: day.evening.lon })
-    return dayMarkers
-  })
+    if (day.morning.lat && day.morning.lon) dayMarkers.push({ label: `Day ${day.day_number}: ${day.morning.location || 'Morning'}`, lat: day.morning.lat, lon: day.morning.lon })
+    if (day.afternoon.lat && day.afternoon.lon) dayMarkers.push({ label: `Day ${day.day_number}: ${day.afternoon.location || 'Afternoon'}`, lat: day.afternoon.lat, lon: day.afternoon.lon })
+    if (day.evening.lat && day.evening.lon) dayMarkers.push({ label: `Day ${day.day_number}: ${day.evening.location || 'Evening'}`, lat: day.evening.lat, lon: day.evening.lon })
+    return {
+      day: day.day_number,
+      markers: dayMarkers
+    }
+  }).filter(r => r.markers.length > 0)
 
   return (
     <div style={{ padding: 'var(--space-16) 0', background: 'var(--color-bg)', color: 'var(--color-text)', position: 'relative', width: '100%', minHeight: '100vh' }}>
@@ -131,7 +134,7 @@ export function ItineraryView({ itinerary }: ItineraryViewProps) {
           
           <div style={{ position: 'relative', minHeight: '400px', background: '#F0F4FF', borderLeft: '2px solid rgba(0,0,0,0.1)' }}>
             {mapEnabled ? (
-              <MapWidget destination={itinerary.destination.split(',')[0].trim()} markers={markers} />
+              <MapWidget destination={itinerary.destination.split(',')[0].trim()} daily_routes={dailyRoutes} travel_legs={itinerary.travel_legs} />
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', padding: 'var(--space-8)', textAlign: 'center', color: '#9CA3AF' }}>
                 <div style={{ fontSize: '48px', marginBottom: '16px', opacity: 0.5 }}>🗺️</div>
