@@ -21,6 +21,8 @@ class TravelLegDTO(BaseModel):
 class TripContextDTO(BaseModel):
     origin_city: str
     origin_country: str
+    return_city: str | None = None
+    return_country: str | None = None
     departure_date: date | None = None
     return_date: date | None = None
     departure_airport: str | None = None
@@ -80,6 +82,8 @@ class TripRequestDTO(BaseModel):
             tc = TripContext(
                 origin_city=self.trip_context.origin_city,
                 origin_country=self.trip_context.origin_country,
+                return_city=self.trip_context.return_city,
+                return_country=self.trip_context.return_country,
                 departure_date=self.trip_context.departure_date,
                 return_date=self.trip_context.return_date,
                 departure_airport=self.trip_context.departure_airport,
