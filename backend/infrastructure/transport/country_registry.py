@@ -366,20 +366,20 @@ OMIO_SEARCH = {
 # Cities where the default distance heuristic under-recommends rail.
 
 SPECIAL_CITY_PAIR_MODES: dict[frozenset, list[str]] = {
-    frozenset({"Paris", "London"}): ["flight", "train"],          # Eurostar
+    frozenset({"Paris", "London"}): ["flight", "train"],  # Eurostar
     frozenset({"Amsterdam", "Brussels"}): ["train", "bus"],
     frozenset({"Amsterdam", "Paris"}): ["train", "bus"],
-    frozenset({"Brussels", "London"}): ["train", "flight"],        # Eurostar
+    frozenset({"Brussels", "London"}): ["train", "flight"],  # Eurostar
     frozenset({"Frankfurt", "Paris"}): ["train", "flight"],
     frozenset({"Zurich", "Paris"}): ["train", "flight"],
     frozenset({"Vienna", "Budapest"}): ["train", "bus"],
     frozenset({"Vienna", "Prague"}): ["train", "bus"],
     frozenset({"Prague", "Berlin"}): ["train", "bus"],
     frozenset({"Munich", "Vienna"}): ["train", "bus"],
-    frozenset({"Ankara", "Tbilisi"}): ["flight", "bus"],           # Land crossing viable
+    frozenset({"Ankara", "Tbilisi"}): ["flight", "bus"],  # Land crossing viable
     frozenset({"Istanbul", "Sofia"}): ["bus", "train", "flight"],
     frozenset({"Bangkok", "Singapore"}): ["flight", "train"],
-    frozenset({"Tokyo", "Osaka"}): ["train"],                      # Shinkansen dominant
+    frozenset({"Tokyo", "Osaka"}): ["train"],  # Shinkansen dominant
     frozenset({"Kyoto", "Tokyo"}): ["train"],
     frozenset({"Osaka", "Kyoto"}): ["train"],
 }

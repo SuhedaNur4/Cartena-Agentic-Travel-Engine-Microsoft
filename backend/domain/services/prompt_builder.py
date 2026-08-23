@@ -7,47 +7,39 @@ Assembles the RAG-augmented prompt string from structured inputs.
 
 from __future__ import annotations
 
+import logging
+import time
+
 from backend.domain.models.trip_request import BudgetLevel, TripRequest
 from backend.domain.services import constraint_map as _constraint_map
+
+logger = logging.getLogger(__name__)
 
 # ── Prompt template ────────────────────────────────────────────────────────────
 
 _SYSTEM_PROMPT = """\
-You are Cartena, an elite travel architect. Your task is to craft a precise, evidence-based, day-by-day itinerary.
+You are Cartena, a professional travel itinerary writer. Your task is to write structured day-by-day travel plans.
 
-[PERSONA & STYLE RULES]
-1. DO NOT be repetitive. Never start two sentences with the same verb.
-2. DO NOT use generic filler ("feast for the senses", "vibrant atmosphere").
-3. DO NOT recommend physically impossible schedules (allow transit + rest time).
-4. DO NOT repeat the same activity or restaurant across multiple days.
-5. Provide actionable, insider-level advice.
-
-[STRICT OUTPUT CONTRACT v2]
-- NO PREAMBLE: Do NOT write introductory text, chain-of-thought, or conversational text.
-- YOUR FIRST CHARACTERS MUST BE "Day 1: " — nothing before this.
-- REQUIRED STRUCTURE PER DAY: City, Morning, Afternoon, Evening, Local Transport, Breakfast, Lunch, Dinner, Tips.
-- Do NOT skip any section. Every day must be complete.
-- CONCISE PER BLOCK: 2-3 sentences per activity block. Use timestamps: "09:00 — Fushimi Inari (2h, ¥0)"
-
-[ACTIVITY RULES — MANDATORY]
-- Each activity block (Morning/Afternoon/Evening) must include:
-  • Timestamp (approx): "09:00 — Place (duration, cost)"
-  • What to do (specific, not generic)
-  • Why worth visiting (1 sentence, insider knowledge)
-- NEVER say "Start your day with..." — use timestamps instead.
-
-[MEAL RULES — MANDATORY]
-- Restaurant or dish name is REQUIRED. Generic labels like "Traditional Japanese breakfast" are FORBIDDEN.
-- Format: "[Restaurant/Dish Name] ([Area]) — [What to try], [approx price]"
-- Example: "Mensho Ramen (Kyoto Station area) — tsukemen with rich pork broth, ¥1,200–1,800"
-- If venue unknown, name the dish + market/district: "Nishiki Market stalls — fresh tofu skewers and pickled vegetables, ¥200–400"
-
-[LOCAL TRANSPORT RULES — CRITICAL]
-- The [CITY TRANSPORT FACTS] block contains VERIFIED data. You MUST use it verbatim for figures.
-- DO NOT invent transit lines, prices, or durations. If not in the facts block, say general advice only.
-- Format: Card name + specific line + approx duration + price + source.
-- Example: "Use your ICOCA card: take JR Sagano Line from Kyoto Station to Arashiyama (~25 min, ¥240)."
-- If no facts available: give general city navigation advice without specific figures.
+[STRICT OUTPUT FORMAT — FOLLOW EXACTLY]
+- Start immediately with "Day 1: ". No preamble, no introduction.
+- Each day uses this exact structure:
+  Day N: [Title]
+  City: [city name]
+  Morning:
+    HH:MM - HH:MM — [Place name] (~Xh, ~price) — [one sentence]
+  Afternoon:
+    HH:MM - HH:MM — [Place name] (~Xh, ~price) — [one sentence]
+  Evening:
+    HH:MM - HH:MM — [Place name] (~Xh, ~price) — [one sentence]
+  Local Transport: [brief note]
+  Breakfast: [Name (Area) — food, ~price]
+  Lunch: [Name (Area) — food, ~price]
+  Dinner: [Name (Area) — food, ~price]
+  Tips:
+  - [one practical tip]
+- Write exactly the number of days requested. Do not stop early.
+- Each day's activities must be in the assigned city for that day.
+- Keep each activity description to one short sentence.
 """
 
 _USER_TEMPLATE = """\
@@ -57,16 +49,14 @@ Duration: {duration_days} days
 Budget level: {budget}
 Interests: {interests}
 
-[CRITICAL USER NOTES]
-The user specifically requested:
+[USER NOTES]
 {notes}
 
 {trip_context_block}
->> YOU MUST TAILOR THE ENTIRE ITINERARY AROUND THESE NOTES.
 
 [BUDGET GUIDANCE]
 Budget level: {budget} — estimated daily spending for {destination}: {budget_guidance}
-Do NOT exceed this budget tier when recommending restaurants, tours, or entrance fees.
+Please keep this budget in mind when recommending places.
 
 [RETRIEVED LOCAL KNOWLEDGE]
 {knowledge_header}
@@ -74,17 +64,9 @@ Do NOT exceed this budget tier when recommending restaurants, tours, or entrance
 {online_context_block}
 {city_transport_block}
 
-Generate a complete {duration_days}-day itinerary for {destination}.
-Follow EXACTLY this skeleton structure:
+Please generate a {duration_days}-day itinerary for {destination} using exactly this format:
 
 {skeleton_block}
-
-[OUTPUT CONTRACT v2 — CRITICAL]
-1. DO NOT output JSON. DO NOT output any introductory text.
-2. YOUR VERY FIRST WORDS MUST BE "Day 1: ". Nothing before.
-3. Write concisely so all {duration_days} days complete without cutoff.
-4. Use VERIFIED transport figures from [CITY TRANSPORT FACTS] exactly as given.
-5. Meal recommendations MUST include restaurant/dish name + area + price range.
 """
 
 _ON_TOPIC_HEADER = """\
@@ -107,16 +89,20 @@ def build(
     rag_chunks: list[str],
     online_context: list[str] | None = None,
     chunks_are_off_topic: bool = False,
-    target_day: int | None = None,
+    target_days: list[int] | None = None,
     user_replan_reason: str = "",
     city_transport_facts: list | None = None,
+    day_to_city: dict[int, str] | None = None,
+    is_repair: bool = False,
 ) -> tuple[str, str]:
     """
     RAG + evidence destekli prompt üretir.
-    
+
     city_transport_facts: list[CityTransportFact] — from TransportResearchService.
     LLM receives this as [CITY TRANSPORT FACTS] and must use figures verbatim.
     """
+    t0 = time.monotonic()
+
     dest_str = ", ".join(request.destinations)
     if not rag_chunks:
         knowledge_header = _NO_KNOWLEDGE_HEADER.format(destination=dest_str)
@@ -124,8 +110,7 @@ def build(
     elif chunks_are_off_topic:
         knowledge_header = _OFF_TOPIC_HEADER.format(destination=dest_str)
         rag_context = "\n\n".join(
-            f"[STYLE REFERENCE — NOT about {dest_str}]\n{chunk}"
-            for chunk in rag_chunks
+            f"[STYLE REFERENCE — NOT about {dest_str}]\n{chunk}" for chunk in rag_chunks
         )
     else:
         knowledge_header = _ON_TOPIC_HEADER.format(destination=dest_str)
@@ -143,35 +128,55 @@ def build(
         )
 
     interests_str = ", ".join(i.value for i in request.interests)
-    
-    # Handle Partial Regeneration Mode
-    if target_day is not None:
-        skeleton_block = get_skeleton(request.duration_days, target_day=target_day)
-        
+
+    # Handle Partial / Targeted Regeneration Mode
+    if target_days:
+        skeleton_block = get_skeleton(
+            request.duration_days, target_days=target_days, day_to_city=day_to_city
+        )
+
         # Build targeted instructions
         partial_notes = []
         if request.notes:
             partial_notes.append(request.notes.strip())
         if user_replan_reason:
-            partial_notes.append(f"User note specifically for Day {target_day}: {user_replan_reason}")
-            
+            partial_notes.append(
+                f"User note specifically for targeted repair: {user_replan_reason}"
+            )
+
         notes_str = "\n".join(partial_notes) if partial_notes else "None provided."
-        
-        # Append strict instructions to only generate one day
-        notes_str += f"\n\n>> PARTIAL REGENERATION INSTRUCTIONS:\n"
-        notes_str += f">> Regenerate ONLY Day {target_day}.\n"
-        notes_str += f">> Keep all other days unchanged. Do NOT output them.\n"
-        
-        duration_for_prompt = 1  # We are only asking for 1 day
+
+        # Append strict instructions to only generate the target days
+        days_str = ", ".join(f"Day {d}" for d in target_days)
+        if is_repair:
+            notes_str += f"\n\n[REPAIR INSTRUCTIONS]\n"
+            notes_str += f"Please regenerate only {days_str}.\n"
+        else:
+            notes_str += f"\n\n[SEGMENT INSTRUCTIONS]\n"
+            notes_str += f"Please generate only {days_str} for this segment.\n"
+
+        if day_to_city:
+            notes_str += "[DAY ALLOCATION]\n"
+            for day_num in target_days:
+                if day_num in day_to_city:
+                    notes_str += f"Day {day_num}: {day_to_city[day_num]}\n"
+
+        duration_for_prompt = len(target_days)
     else:
         notes_str = request.notes.strip() if request.notes else "None provided."
-        
-        if hasattr(request, "allocations") and request.allocations:
-            alloc_str = ", ".join(f"{v} days in {k}" for k, v in request.allocations.items())
-            notes_str += f"\n\n>> TRIP ALLOCATION INSTRUCTIONS:\n"
-            notes_str += f">> You MUST strictly distribute the {request.duration_days} days as follows: {alloc_str}.\n"
-            
-        skeleton_block = get_skeleton(request.duration_days)
+
+        if hasattr(request, "allocations") and request.allocations and day_to_city:
+            alloc_str = ", ".join(
+                f"{v} days in {k}" for k, v in request.allocations.items()
+            )
+            notes_str += f"\n\n[TRIP ALLOCATION]\n"
+            notes_str += f"Please distribute the {request.duration_days} days as follows: {alloc_str}.\n\n"
+
+            notes_str += "[DAY ALLOCATION]\n"
+            for day_num, city in day_to_city.items():
+                notes_str += f"Day {day_num}: {city}\n"
+
+        skeleton_block = get_skeleton(request.duration_days, day_to_city=day_to_city)
         duration_for_prompt = request.duration_days
 
     budget_guidance = _build_budget_guidance(request)
@@ -179,7 +184,9 @@ def build(
     trip_context_block = ""
     if request.trip_context:
         tc = request.trip_context
-        trip_context_block = "[TRIP CONTEXT & TRAVEL LEGS — DETERMINISTIC, DO NOT CHANGE]\n"
+        trip_context_block = (
+            "[TRIP CONTEXT & TRAVEL LEGS — DETERMINISTIC, DO NOT CHANGE]\n"
+        )
         trip_context_block += f"Origin: {tc.origin_city}, {tc.origin_country}\n"
         if tc.departure_airport:
             trip_context_block += f"Departure Airport: {tc.departure_airport}\n"
@@ -190,8 +197,8 @@ def build(
         if tc.travel_legs:
             trip_context_block += "Travel Route (fixed — DO NOT reorder or change):\n"
             for leg in tc.travel_legs:
-                is_intl = getattr(leg, 'is_international', False)
-                is_ret = getattr(leg, 'is_return', False)
+                is_intl = getattr(leg, "is_international", False)
+                is_ret = getattr(leg, "is_return", False)
                 mode_note = "FLIGHT REQUIRED" if is_intl else leg.transport_mode
                 ret_note = " [RETURN LEG]" if is_ret else ""
                 trip_context_block += (
@@ -199,8 +206,8 @@ def build(
                     f"{leg.to_country} ({mode_note}){ret_note}\n"
                 )
         trip_context_block += (
-            "\n>> YOU MUST FOLLOW THIS EXACT ROUTE IN ORDER."
-            " For international legs: FLIGHT REQUIRED (no bus/taxi across countries).\n"
+            "\nPlease follow this route in order. "
+            "Note: International legs require flights.\n"
         )
 
     # Build city transport facts block (evidence layer → LLM reads, does not invent)
@@ -223,6 +230,9 @@ def build(
         trip_context_block=trip_context_block,
     )
 
+    duration_ms = (time.monotonic() - t0) * 1000
+    logger.info("prompt_builder.build() execution time: %.2f ms", duration_ms)
+
     return _SYSTEM_PROMPT, user_prompt
 
 
@@ -240,11 +250,11 @@ def build_city_transport_context(facts: list) -> str:
         "Do NOT modify figures or invent alternatives."
     )
     for fact in facts:
-        city = getattr(fact, 'city', 'Unknown')
-        card = getattr(fact, 'transport_card', None)
-        card_info = getattr(fact, 'card_info', '')
-        routes = getattr(fact, 'key_routes', [])
-        source_url = getattr(fact, 'source_url', '')
+        city = getattr(fact, "city", "Unknown")
+        card = getattr(fact, "transport_card", None)
+        card_info = getattr(fact, "card_info", "")
+        routes = getattr(fact, "key_routes", [])
+        source_url = getattr(fact, "source_url", "")
 
         lines.append(f"\n--- {city} ---")
         if card:
@@ -265,30 +275,50 @@ def build_city_transport_context(facts: list) -> str:
     return "\n".join(lines) + "\n"
 
 
-def get_skeleton(duration_days: int, target_day: int | None = None) -> str:
+def get_skeleton(
+    duration_days: int,
+    target_days: list[int] | None = None,
+    day_to_city: dict[int, str] | None = None,
+) -> str:
     """Returns the evidence-based multi-day Markdown skeleton for the LLM."""
     lines = []
-    days_to_generate = [target_day] if target_day is not None else range(1, duration_days + 1)
+    days_to_generate = (
+        target_days if target_days is not None else range(1, duration_days + 1)
+    )
 
     for day_num in days_to_generate:
-        lines.append(f"Day {day_num}: [Title of Day {day_num}]")
-        lines.append("City: [City name for this day]")
+        city_name = (
+            day_to_city.get(day_num, "[City name for this day]")
+            if day_to_city
+            else "[City name for this day]"
+        )
+        lines.append(f"Day {day_num}: [Title of Day {day_num} in {city_name}]")
+        lines.append(f"City: {city_name}")
         lines.append("Morning:")
-        lines.append("  09:00 — [Specific place name] (~Xh, ¥/€/$X) — [Why visit, insider detail]")
-        lines.append("  11:00 — [Second activity if applicable] (~Xh, ¥/€/$X)")
+        lines.append(
+            "  09:00 - 12:00 — [Specific place name in "
+            + city_name
+            + "] (~Xh, ~price) — [1 short sentence]"
+        )
         lines.append("Afternoon:")
-        lines.append("  13:30 — [Specific place name] (~Xh, ¥/€/$X) — [Why visit]")
-        lines.append("  15:30 — [Second activity if applicable]")
+        lines.append(
+            "  13:30 - 17:00 — [Specific place name in "
+            + city_name
+            + "] (~Xh, ~price) — [1 short sentence]"
+        )
         lines.append("Evening:")
-        lines.append("  18:00 — [Specific place name] (~Xh, ¥/€/$X) — [Why visit]")
-        lines.append("Local Transport: [Use VERIFIED figures from CITY TRANSPORT FACTS. Card + line + duration + price. If no facts: general advice only.]")
-        lines.append("Breakfast: [Restaurant/dish name (Area) — what to try, approx price]")
-        lines.append("Lunch: [Restaurant/dish name (Area) — what to try, approx price]")
-        lines.append("Dinner: [Restaurant/dish name (Area) — what to try, approx price]")
+        lines.append(
+            "  18:30 - 21:00 — [Specific place name in "
+            + city_name
+            + "] (~Xh, ~price) — [1 short sentence]"
+        )
+        lines.append("Local Transport: [VERIFIED figures from facts, or skip]")
+        lines.append("Breakfast: [Name (Area) — food, ~price]")
+        lines.append("Lunch: [Name (Area) — food, ~price]")
+        lines.append("Dinner: [Name (Area) — food, ~price]")
         lines.append("Tips:")
-        lines.append("- [Specific actionable tip with details]")
-        lines.append("- [Second specific tip]")
-        if target_day is None and day_num < duration_days:
+        lines.append("- [1 short specific tip about " + city_name + "]")
+        if target_days is None and day_num < duration_days:
             lines.append("")
     return "\n".join(lines)
 
@@ -310,4 +340,3 @@ def _build_budget_guidance(request: TripRequest) -> str:
     if limit is None:
         return f"Luxury tier — no daily ceiling. Prioritize quality and exclusivity."
     return f"~${limit}/day (activities + meals; budget tier: {tier})"
-

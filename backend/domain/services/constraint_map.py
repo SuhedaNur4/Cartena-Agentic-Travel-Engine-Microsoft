@@ -35,11 +35,28 @@ def build(request: TripRequest) -> dict:
     notes_lower = (request.notes or "").lower()
 
     # -- Walking Tolerance (from explicit notes only, NOT from interests) ------
-    _LOW_WALK = {"no walking", "minimal walking", "limited walking",
-                 "dont walk", "mobility", "wheelchair", "cant walk far",
-                 "avoid walking", "prefer not to walk", "mobility issues"}
-    _HIGH_WALK = {"love walking", "lots of walking", "walking tour",
-                  "hike", "hiking", "trekking", "long walks", "active day"}
+    _LOW_WALK = {
+        "no walking",
+        "minimal walking",
+        "limited walking",
+        "dont walk",
+        "mobility",
+        "wheelchair",
+        "cant walk far",
+        "avoid walking",
+        "prefer not to walk",
+        "mobility issues",
+    }
+    _HIGH_WALK = {
+        "love walking",
+        "lots of walking",
+        "walking tour",
+        "hike",
+        "hiking",
+        "trekking",
+        "long walks",
+        "active day",
+    }
 
     if any(sig in notes_lower for sig in _LOW_WALK):
         constraints["walking_tolerance"] = "low"
@@ -49,8 +66,14 @@ def build(request: TripRequest) -> dict:
         constraints["walking_tolerance"] = "unspecified"
 
     # -- Accessibility ---------------------------------------------------------
-    _ACCESS = {"wheelchair", "mobility", "disabled", "accessibility",
-               "handicap", "mobility impaired"}
+    _ACCESS = {
+        "wheelchair",
+        "mobility",
+        "disabled",
+        "accessibility",
+        "handicap",
+        "mobility impaired",
+    }
     accessibility = any(sig in notes_lower for sig in _ACCESS)
     constraints["accessibility_required"] = accessibility
     constraints["group_nearby_required"] = accessibility
@@ -62,6 +85,17 @@ def build(request: TripRequest) -> dict:
     dest_str = ", ".join(request.destinations)
     constraints["daily_budget_limit_usd"] = _daily_budget_usd(request.budget, dest_str)
     constraints["currency"] = "USD"
+
+    # -- Expected Day Mapping --------------------------------------------------
+    if request.allocations:
+        expected_mapping = {}
+        current_day = 1
+        for dest in request.destinations:
+            days = request.allocations.get(dest, 0)
+            for _ in range(days):
+                expected_mapping[current_day] = dest
+                current_day += 1
+        constraints["expected_day_mapping"] = expected_mapping
 
     return constraints
 
@@ -76,19 +110,55 @@ def _daily_budget_usd(budget: BudgetLevel, destination: str) -> float | None:
     def _match(*keywords: str) -> bool:
         return any(k in d for k in keywords)
 
-    if _match("thailand", "vietnam", "cambodia", "bali", "indonesia",
-              "sri lanka", "india", "nepal", "myanmar", "laos"):
+    if _match(
+        "thailand",
+        "vietnam",
+        "cambodia",
+        "bali",
+        "indonesia",
+        "sri lanka",
+        "india",
+        "nepal",
+        "myanmar",
+        "laos",
+    ):
         region = "cheap_asia"
     elif _match("tokyo", "japan", "singapore", "hong kong", "seoul", "korea"):
         region = "mid_asia"
-    elif _match("paris", "london", "rome", "berlin", "amsterdam", "barcelona",
-                "madrid", "vienna", "copenhagen", "iceland", "reykjavik",
-                "prague", "budapest", "florence", "venice", "lisbon", "athens"):
+    elif _match(
+        "paris",
+        "london",
+        "rome",
+        "berlin",
+        "amsterdam",
+        "barcelona",
+        "madrid",
+        "vienna",
+        "copenhagen",
+        "iceland",
+        "reykjavik",
+        "prague",
+        "budapest",
+        "florence",
+        "venice",
+        "lisbon",
+        "athens",
+    ):
         region = "europe"
     elif _match("dubai", "abu dhabi", "qatar", "doha"):
         region = "middle_east"
-    elif _match("new york", "los angeles", "miami", "chicago", "toronto",
-                "vancouver", "buenos aires", "rio", "mexico", "cusco"):
+    elif _match(
+        "new york",
+        "los angeles",
+        "miami",
+        "chicago",
+        "toronto",
+        "vancouver",
+        "buenos aires",
+        "rio",
+        "mexico",
+        "cusco",
+    ):
         region = "americas"
     elif _match("cairo", "marrakech", "cape town", "nairobi", "zanzibar", "morocco"):
         region = "africa"
@@ -96,12 +166,61 @@ def _daily_budget_usd(budget: BudgetLevel, destination: str) -> float | None:
         region = "default"
 
     _TABLE = {
-        "cheap_asia":  {BudgetLevel.LOW: 30,  BudgetLevel.MEDIUM: 60,  BudgetLevel.HIGH: 120, BudgetLevel.LUXURY: None},
-        "mid_asia":    {BudgetLevel.LOW: 50,  BudgetLevel.MEDIUM: 100, BudgetLevel.HIGH: 200, BudgetLevel.LUXURY: None},
-        "europe":      {BudgetLevel.LOW: 60,  BudgetLevel.MEDIUM: 130, BudgetLevel.HIGH: 250, BudgetLevel.LUXURY: None},
-        "middle_east": {BudgetLevel.LOW: 60,  BudgetLevel.MEDIUM: 140, BudgetLevel.HIGH: 280, BudgetLevel.LUXURY: None},
-        "americas":    {BudgetLevel.LOW: 55,  BudgetLevel.MEDIUM: 120, BudgetLevel.HIGH: 230, BudgetLevel.LUXURY: None},
-        "africa":      {BudgetLevel.LOW: 40,  BudgetLevel.MEDIUM: 80,  BudgetLevel.HIGH: 160, BudgetLevel.LUXURY: None},
-        "default":     {BudgetLevel.LOW: 50,  BudgetLevel.MEDIUM: 100, BudgetLevel.HIGH: 200, BudgetLevel.LUXURY: None},
+        "cheap_asia": {
+            BudgetLevel.BACKPACKER: 15,
+            BudgetLevel.LOW: 30,
+            BudgetLevel.MEDIUM: 60,
+            BudgetLevel.HIGH: 120,
+            BudgetLevel.LUXURY: None,
+            BudgetLevel.ULTRA_LUXURY: None,
+        },
+        "mid_asia": {
+            BudgetLevel.BACKPACKER: 25,
+            BudgetLevel.LOW: 50,
+            BudgetLevel.MEDIUM: 100,
+            BudgetLevel.HIGH: 200,
+            BudgetLevel.LUXURY: None,
+            BudgetLevel.ULTRA_LUXURY: None,
+        },
+        "europe": {
+            BudgetLevel.BACKPACKER: 30,
+            BudgetLevel.LOW: 60,
+            BudgetLevel.MEDIUM: 130,
+            BudgetLevel.HIGH: 250,
+            BudgetLevel.LUXURY: None,
+            BudgetLevel.ULTRA_LUXURY: None,
+        },
+        "middle_east": {
+            BudgetLevel.BACKPACKER: 30,
+            BudgetLevel.LOW: 60,
+            BudgetLevel.MEDIUM: 140,
+            BudgetLevel.HIGH: 280,
+            BudgetLevel.LUXURY: None,
+            BudgetLevel.ULTRA_LUXURY: None,
+        },
+        "americas": {
+            BudgetLevel.BACKPACKER: 25,
+            BudgetLevel.LOW: 55,
+            BudgetLevel.MEDIUM: 120,
+            BudgetLevel.HIGH: 230,
+            BudgetLevel.LUXURY: None,
+            BudgetLevel.ULTRA_LUXURY: None,
+        },
+        "africa": {
+            BudgetLevel.BACKPACKER: 20,
+            BudgetLevel.LOW: 40,
+            BudgetLevel.MEDIUM: 80,
+            BudgetLevel.HIGH: 160,
+            BudgetLevel.LUXURY: None,
+            BudgetLevel.ULTRA_LUXURY: None,
+        },
+        "default": {
+            BudgetLevel.BACKPACKER: 25,
+            BudgetLevel.LOW: 50,
+            BudgetLevel.MEDIUM: 100,
+            BudgetLevel.HIGH: 200,
+            BudgetLevel.LUXURY: None,
+            BudgetLevel.ULTRA_LUXURY: None,
+        },
     }
     return _TABLE[region][budget]

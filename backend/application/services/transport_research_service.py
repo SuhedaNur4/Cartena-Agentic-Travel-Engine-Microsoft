@@ -46,21 +46,26 @@ _EARTH_RADIUS_KM = 6371.0
 
 # Average speeds for duration estimation (km/h)
 _SPEED = {
-    "flight": 820,     # cruising speed incl. ~1h airport overhead
-    "train": 160,      # average high-speed rail
-    "bus": 80,         # average intercity bus
+    "flight": 820,  # cruising speed incl. ~1h airport overhead
+    "train": 160,  # average high-speed rail
+    "bus": 80,  # average intercity bus
     "ferry": 35,
 }
 
 # Default city_transport.json path (can be overridden for testing)
-_CITY_TRANSPORT_DB_PATH = Path(__file__).parent.parent.parent / "data" / "city_transport.json"
+_CITY_TRANSPORT_DB_PATH = (
+    Path(__file__).parent.parent.parent / "data" / "city_transport.json"
+)
 
 
 def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     phi1, phi2 = math.radians(lat1), math.radians(lat2)
     dphi = math.radians(lat2 - lat1)
     dlambda = math.radians(lon2 - lon1)
-    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
+    a = (
+        math.sin(dphi / 2) ** 2
+        + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
+    )
     return 2 * _EARTH_RADIUS_KM * math.asin(math.sqrt(a))
 
 
@@ -96,9 +101,14 @@ class TransportResearchService:
         try:
             with open(path, encoding="utf-8") as f:
                 self._city_db = json.load(f)
-            logger.info("TransportResearchService: loaded city_transport.json (%d cities)", len(self._city_db))
+            logger.info(
+                "TransportResearchService: loaded city_transport.json (%d cities)",
+                len(self._city_db),
+            )
         except Exception as exc:
-            logger.warning("TransportResearchService: could not load city_transport.json: %s", exc)
+            logger.warning(
+                "TransportResearchService: could not load city_transport.json: %s", exc
+            )
             self._city_db = {}
 
     # ── Public API ─────────────────────────────────────────────────────────────
@@ -115,9 +125,11 @@ class TransportResearchService:
         to_city = leg.to_destination
         from_country = leg.from_country
         to_country = leg.to_country
-        is_international = from_country.lower() != to_country.lower() and \
-                           from_country not in ("Unknown", "Auto") and \
-                           to_country not in ("Unknown", "Auto")
+        is_international = (
+            from_country.lower() != to_country.lower()
+            and from_country not in ("Unknown", "Auto")
+            and to_country not in ("Unknown", "Auto")
+        )
 
         # Resolve coordinates for distance calculation
         distance_km: Optional[float] = await self._get_distance(from_city, to_city)
@@ -131,7 +143,9 @@ class TransportResearchService:
 
         if is_international:
             options.extend(
-                self._build_international_options(from_city, to_city, distance_km, candidates)
+                self._build_international_options(
+                    from_city, to_city, distance_km, candidates
+                )
             )
         else:
             options.extend(
@@ -162,7 +176,9 @@ class TransportResearchService:
 
         logger.info(
             "TransportResearchService: %s → %s → %d options",
-            from_city, to_city, len(options)
+            from_city,
+            to_city,
+            len(options),
         )
         return options
 
@@ -182,7 +198,9 @@ class TransportResearchService:
                     break
 
         if not data:
-            logger.debug("TransportResearchService: no city_transport entry for '%s'", city)
+            logger.debug(
+                "TransportResearchService: no city_transport entry for '%s'", city
+            )
             return None
 
         routes = [
@@ -240,8 +258,12 @@ class TransportResearchService:
             elif dist > 800:
                 # Mid international: flight primary, rail/bus if border neighbors
                 return [
-                    CandidateMode(mode="flight", is_recommended=True, notes="Fastest option"),
-                    CandidateMode(mode="train", notes="Check if rail connection exists"),
+                    CandidateMode(
+                        mode="flight", is_recommended=True, notes="Fastest option"
+                    ),
+                    CandidateMode(
+                        mode="train", notes="Check if rail connection exists"
+                    ),
                 ]
             else:
                 # Short international: flight + rail/bus viable
@@ -254,7 +276,11 @@ class TransportResearchService:
             # Domestic
             if dist > 400:
                 return [
-                    CandidateMode(mode="train", is_recommended=True, notes="Fastest domestic option"),
+                    CandidateMode(
+                        mode="train",
+                        is_recommended=True,
+                        notes="Fastest domestic option",
+                    ),
                     CandidateMode(mode="bus", notes="More economical"),
                 ]
             elif dist > 100:
@@ -280,7 +306,9 @@ class TransportResearchService:
         options = []
         for c in candidates:
             if c.mode == "flight":
-                duration = _estimate_duration(distance_km, "flight") if distance_km else None
+                duration = (
+                    _estimate_duration(distance_km, "flight") if distance_km else None
+                )
                 options.append(
                     TransportOption(
                         mode="flight",
@@ -292,7 +320,7 @@ class TransportResearchService:
                         is_live_data=False,
                         is_recommended=c.is_recommended,
                         duration_minutes=duration,
-                        price_min=None,    # Never invent prices
+                        price_min=None,  # Never invent prices
                         price_max=None,
                         currency=None,
                         notes="Estimated duration · Verify with provider for live fares",
@@ -312,7 +340,9 @@ class TransportResearchService:
                     )
                 )
             elif c.mode == "train":
-                duration = _estimate_duration(distance_km, "train") if distance_km else None
+                duration = (
+                    _estimate_duration(distance_km, "train") if distance_km else None
+                )
                 options.append(
                     TransportOption(
                         mode="train",
@@ -323,7 +353,8 @@ class TransportResearchService:
                         confidence="medium",
                         is_live_data=False,
                         duration_minutes=duration,
-                        notes=c.notes or "Check availability for this international rail route",
+                        notes=c.notes
+                        or "Check availability for this international rail route",
                     )
                 )
         return options
@@ -352,9 +383,10 @@ class TransportResearchService:
                             source_type=p["type"],
                             confidence="high" if p["type"] == "official" else "medium",
                             is_live_data=False,
-                            is_recommended=c.is_recommended and not options,  # first is recommended
+                            is_recommended=c.is_recommended
+                            and not options,  # first is recommended
                             duration_minutes=duration,
-                            price_min=None,   # Static data, no reliable prices
+                            price_min=None,  # Static data, no reliable prices
                             price_max=None,
                             currency=None,
                             notes="Estimated duration · Prices vary by date and class",
@@ -387,7 +419,9 @@ class TransportResearchService:
             r1 = await self._geo.search(from_city)
             r2 = await self._geo.search(to_city)
             if r1 and r2:
-                return _haversine_km(r1.latitude, r1.longitude, r2.latitude, r2.longitude)
+                return _haversine_km(
+                    r1.latitude, r1.longitude, r2.latitude, r2.longitude
+                )
         except Exception as exc:  # noqa: BLE001
             logger.warning("TransportResearchService: distance calc failed: %s", exc)
         return None
@@ -396,4 +430,5 @@ class TransportResearchService:
 def _mark_recommended(opt: TransportOption) -> TransportOption:
     """Return a copy with is_recommended=True."""
     from dataclasses import replace
+
     return replace(opt, is_recommended=True)
