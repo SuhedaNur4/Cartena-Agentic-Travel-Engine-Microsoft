@@ -22,14 +22,14 @@ async def resolver_node(
     to ground the LLM with exact geographic coordinates and regions.
     """
     start_time = time.time()
-    
+
     if not state.request or not state.request.destinations:
         return state
-        
+
     contexts = []
     first_lat = None
     first_lon = None
-    
+
     for dest_name in state.request.destinations:
         ctx = await resolver.resolve(dest_name)
         if ctx:
@@ -37,13 +37,13 @@ async def resolver_node(
             if first_lat is None:
                 first_lat = ctx.lat
                 first_lon = ctx.lon
-            
+
     if contexts:
         # Join multiple destination contexts if it's a multi-city trip
         state.registry_context = {
             "grounding": " ".join(contexts),
             "lat": first_lat,
-            "lon": first_lon
+            "lon": first_lon,
         }
     else:
         state.registry_context = {}
@@ -56,7 +56,7 @@ async def resolver_node(
             metadata={"resolved_count": len(contexts)},
         )
     )
-    
+
     state.sse_events.append({"type": "stage", "name": "Resolving destination context"})
-    
+
     return state

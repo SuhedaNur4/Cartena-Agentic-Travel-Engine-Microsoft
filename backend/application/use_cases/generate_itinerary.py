@@ -89,7 +89,7 @@ class GenerateItineraryUseCase:
         planning_mode: str = "full",
         original_itinerary=None,
         target_days: list[int] | None = None,
-        user_replan_reason: str = ""
+        user_replan_reason: str = "",
     ) -> AsyncIterator[dict]:
         """
         Async generator: yields SSE-ready event dicts.
@@ -110,23 +110,36 @@ class GenerateItineraryUseCase:
                 if self._knowledge_service:
                     normalized_dests = []
                     for dest_str in request.destinations:
-                        resolved_dests = await self._knowledge_service.parse_and_resolve_destinations(dest_str)
+                        resolved_dests = await self._knowledge_service.parse_and_resolve_destinations(
+                            dest_str
+                        )
                         for r_dest in resolved_dests:
                             normalized_dests.append(r_dest.input_name)
-                            
+
                     import dataclasses
-                    request = dataclasses.replace(request, destinations=tuple(normalized_dests))
-                
+
+                    request = dataclasses.replace(
+                        request, destinations=tuple(normalized_dests)
+                    )
+
                 yield {"type": "stage", "name": "Analyzing route sequence"}
-                from backend.application.use_cases.allocation.route_analyzer import RouteAnalyzer
+                from backend.application.use_cases.allocation.route_analyzer import (
+                    RouteAnalyzer,
+                )
+
                 analyzer = RouteAnalyzer()
                 route_seq = analyzer.analyze(request)
-                
+
                 ordered_dests = tuple(route_seq.stops)
                 request = dataclasses.replace(request, destinations=ordered_dests)
-                
+
                 yield {"type": "stage", "name": "Allocating trip days"}
                 request = await self._allocation_engine.allocate(request)
+
+            # Initialize state internally since we can't easily modify StateGraphEngine init
+            # The engine will create state, but we can intercept it by mapping beforehand
+            # Actually, the best place to set this is right after allocation, we can attach it to the request or pass it.
+            # Since request doesn't have day_to_city_mapping, let's just let the engine use allocations directly.
 
             async for event in self._engine.run(
                 request,
@@ -134,7 +147,7 @@ class GenerateItineraryUseCase:
                 planning_mode=planning_mode,
                 original_itinerary=original_itinerary,
                 target_days=target_days,
-                user_replan_reason=user_replan_reason
+                user_replan_reason=user_replan_reason,
             ):
                 yield event
         except Exception as exc:  # noqa: BLE001

@@ -23,6 +23,7 @@ class ActivityBlock:
     cost_estimate: str = ""
     reservation_needed: bool = False
     transport_suggestion: str = ""
+    city: str = ""
     lat: float | None = None
     lon: float | None = None
 
@@ -36,6 +37,15 @@ class MealSuggestion:
     breakfast_venue: str = ""
     lunch_venue: str = ""
     dinner_venue: str = ""
+    breakfast_city: str = ""
+    lunch_city: str = ""
+    dinner_city: str = ""
+    breakfast_lat: float | None = None
+    breakfast_lon: float | None = None
+    lunch_lat: float | None = None
+    lunch_lon: float | None = None
+    dinner_lat: float | None = None
+    dinner_lon: float | None = None
 
 
 @dataclass
@@ -51,8 +61,8 @@ class Day:
     budget_estimate: BudgetLevel
     tips: list[str] = field(default_factory=list)
     # Evidence-based fields (set by TransportResearchService, not LLM)
-    city: str = ""              # Which city this day is in
-    local_transport: str = ""   # Intra-city transport guidance (LLM prose from evidence)
+    city: str = ""  # Which city this day is in
+    local_transport: str = ""  # Intra-city transport guidance (LLM prose from evidence)
 
 
 @dataclass
@@ -63,15 +73,16 @@ class Itinerary:
     days: list[Day]
     model_used: str
     created_at: datetime = field(default_factory=datetime.utcnow)
-    id: str = ""                    # Assigned by repository on save
-    raw_response: str = ""          # Stored for debugging / re-parsing
-    kb_miss: bool = False           # True → KB had no chunks for this city;
-                                    # plan used general LLM knowledge only.
-                                    # Persisted so the badge is accurate on
-                                    # history re-opens, not just during generation.
-    is_favorite: bool = False       # True → User marked this itinerary as favorite.
-    constraint_score: float = 1.0   # 0.0 to 1.0 score from Python Validator
-    quality_score: float = 1.0      # 0.0 to 1.0 soft metrics score from Python Validator
+    id: str = ""  # Assigned by repository on save
+    raw_response: str = ""  # Stored for debugging / re-parsing
+    kb_miss: bool = False  # True → KB had no chunks for this city;
+    # plan used general LLM knowledge only.
+    # Persisted so the badge is accurate on
+    # history re-opens, not just during generation.
+    is_favorite: bool = False  # True → User marked this itinerary as favorite.
+    is_completed_trip: bool = False  # True → User marked this seyahat as happened.
+    constraint_score: float = 1.0  # 0.0 to 1.0 score from Python Validator
+    quality_score: float = 1.0  # 0.0 to 1.0 soft metrics score from Python Validator
 
     @property
     def destinations(self) -> tuple[str, ...]:
@@ -85,9 +96,10 @@ class Itinerary:
     def duration_days(self) -> int:
         return self.trip_request.duration_days
 
-    def is_complete(self) -> bool:
+    def is_complete(self, expected_days: int | None = None) -> bool:
         """Returns True if all expected days were successfully parsed."""
-        return len(self.days) == self.trip_request.duration_days
+        target = expected_days if expected_days is not None else self.trip_request.duration_days
+        return len(self.days) == target
 
 
 @dataclass
@@ -102,3 +114,4 @@ class ItinerarySummary:
     created_at: datetime
     day_count: int
     is_favorite: bool = False
+    is_completed_trip: bool = False

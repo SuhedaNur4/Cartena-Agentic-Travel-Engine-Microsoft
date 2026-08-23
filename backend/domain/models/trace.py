@@ -25,7 +25,7 @@ class WorkflowTrace:
     events: list[TraceEvent] = field(default_factory=list)
     final_status: str = "RUNNING"
     total_duration_ms: float = 0.0
-    
+
     @property
     def total_repairs(self) -> int:
         if not self.events:
@@ -35,8 +35,12 @@ class WorkflowTrace:
     @property
     def hitl_triggered(self) -> bool:
         return any(e.workflow_status == "WAITING_FOR_HUMAN" for e in self.events)
-        
+
     @property
     def first_pass_success(self) -> bool:
         """True if successfully finished with 0 repairs and no HITL."""
-        return self.total_repairs == 0 and not self.hitl_triggered and self.final_status == "SUCCESS"
+        return (
+            self.total_repairs == 0
+            and not self.hitl_triggered
+            and self.final_status == "SUCCESS"
+        )

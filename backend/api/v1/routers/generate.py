@@ -45,19 +45,37 @@ async def generate_itinerary(
     """
     trip_request = body.to_domain()
 
+    import uuid
+    import time
+
+    request_id = str(uuid.uuid4())
+    logger.info(f"[GENERATION START] request_id={request_id}")
+
     if trip_request.trip_context:
-        result = await TripContextValidator.validate(trip_request.trip_context, trip_request.destinations, resolver)
+        t0 = time.time()
+        result = await TripContextValidator.validate(
+            trip_request.trip_context, trip_request.destinations, resolver
+        )
+        logger.info(
+            f"[STAGE] Validation (Pre-flight) | [Latency] {(time.time() - t0)*1000:.0f} ms"
+        )
         if not result.is_valid:
+            logger.warning(f"Pre-flight validation failed: {result.violations}")
             # We must fail fast with HTTP 422 before the stream starts
             raise HTTPException(
                 status_code=422,
                 detail={
                     "code": "TRIP_CONTEXT_INVALID",
                     "violations": [
-                        {"code": v.code, "message": v.message, "suggestion": v.suggestion} 
-                        for v in result.violations if v.is_hard_block
-                    ]
-                }
+                        {
+                            "code": v.code,
+                            "message": v.message,
+                            "suggestion": v.suggestion,
+                        }
+                        for v in result.violations
+                        if v.is_hard_block
+                    ],
+                },
             )
 
     async def event_stream():
@@ -66,7 +84,12 @@ async def generate_itinerary(
                 yield f"data: {json.dumps(event)}\n\n"
         except Exception as exc:
             logger.exception("Unhandled error in event stream: %s", exc)
-            error_event = {"type": "error", "message": "Internal server error."}
+            error_event = {
+                "type": "error",
+                "error_type": "GENERATION_FAILURE",
+                "message": f"Internal server error: {exc}",
+                "stage": "unknown",
+            }
             yield f"data: {json.dumps(error_event)}\n\n"
 
     return StreamingResponse(
@@ -74,7 +97,7 @@ async def generate_itinerary(
         media_type="text/event-stream",
         headers={
             "Cache-Control": "no-cache",
-            "X-Accel-Buffering": "no",     # Disable Nginx buffering if proxied
+            "X-Accel-Buffering": "no",  # Disable Nginx buffering if proxied
             "Connection": "keep-alive",
         },
     )

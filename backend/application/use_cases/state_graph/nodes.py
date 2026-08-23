@@ -28,7 +28,9 @@ from backend.application.ports.llm_port import ILLMClient
 from backend.application.ports.online_adapter_port import IOnlineAdapter
 from backend.application.ports.vector_store_port import IVectorStore
 from backend.application.use_cases.state_graph.state import TraceEvent, WorkflowState
-from backend.application.services.transport_research_service import TransportResearchService
+from backend.application.services.transport_research_service import (
+    TransportResearchService,
+)
 from backend.application.services.route_leg_builder import RouteLegBuilder
 from backend.domain.services import constraint_map as constraint_map_svc
 from backend.domain.services import itinerary_parser, prompt_builder
@@ -49,12 +51,12 @@ async def transport_research_node(
 ) -> WorkflowState:
     """
     Evidence-based transport research node.
-    
+
     1. Uses RouteLegBuilder to build deterministic legs (if not already set).
     2. Calls TransportResearchService for each leg → TransportOption[].
     3. Fetches CityTransportFact per destination from static DB.
     4. Stores results in state for planner_node to inject into prompt.
-    
+
     This node NEVER delegates transport decisions to LLM.
     """
     t0 = time.monotonic()
@@ -72,12 +74,18 @@ async def transport_research_node(
     if req.trip_context and not req.trip_context.travel_legs:
         if route_leg_builder:
             try:
-                built_legs = await route_leg_builder.build(req.trip_context, destinations)
+                built_legs = await route_leg_builder.build(
+                    req.trip_context, destinations
+                )
                 import dataclasses
-                new_context = dataclasses.replace(req.trip_context, travel_legs=built_legs)
+
+                new_context = dataclasses.replace(
+                    req.trip_context, travel_legs=built_legs
+                )
                 state.request = dataclasses.replace(req, trip_context=new_context)
                 logger.info(
-                    "transport_research_node: built %d legs deterministically", len(built_legs)
+                    "transport_research_node: built %d legs deterministically",
+                    len(built_legs),
                 )
             except Exception as exc:  # noqa: BLE001
                 logger.warning("transport_research_node: leg builder failed: %s", exc)
@@ -92,7 +100,9 @@ async def transport_research_node(
             transport_opts[key] = options
             logger.info("transport_research_node: %s → %d options", key, len(options))
         except Exception as exc:  # noqa: BLE001
-            logger.warning("transport_research_node: research failed for %s: %s", key, exc)
+            logger.warning(
+                "transport_research_node: research failed for %s: %s", key, exc
+            )
     state.transport_options = transport_opts
 
     # Step 3: Fetch city transport facts for each destination
@@ -106,7 +116,9 @@ async def transport_research_node(
             else:
                 logger.debug("transport_research_node: no city facts for %s", city)
         except Exception as exc:  # noqa: BLE001
-            logger.warning("transport_research_node: city fact failed for %s: %s", city, exc)
+            logger.warning(
+                "transport_research_node: city fact failed for %s: %s", city, exc
+            )
     state.city_transport_facts = facts
 
     state.record_trace(
@@ -212,28 +224,38 @@ async def retriever_node(
 
     for dest in state.request.destinations:
         try:
-            docs = await knowledge_service.get_context_for_destination(dest, state.request.query_text)
+            docs = await knowledge_service.get_context_for_destination(
+                dest, state.request.query_text
+            )
             for doc in docs:
-                # Format the doc as a chunk for RAG
-                chunk_str = f"Source: {doc.source.upper()} | Title: {doc.title}\n{doc.content}"
+                # Format the doc as a chunk for RAG (truncated to 250 chars to save context)
+                content = doc.content[:250].strip() + (
+                    "..." if len(doc.content) > 250 else ""
+                )
+                chunk_str = (
+                    f"Source: {doc.source.upper()} | Title: {doc.title}\n{content}"
+                )
                 all_chunks.append(chunk_str)
         except Exception as e:
             logger.warning(f"KB miss for {dest}: {e}")
             has_kb_miss = True
-            
+
             grounding = state.registry_context.get("grounding")
             if grounding:
-                all_chunks.append(f"Source: REGISTRY | Title: Geographic Context\n{grounding}")
-                state.emit({
-                    "type": "stage",
-                    "name": f"Using registry context for {dest}"
-                })
+                all_chunks.append(
+                    f"Source: REGISTRY | Title: Geographic Context\n{grounding}"
+                )
+                state.emit(
+                    {"type": "stage", "name": f"Using registry context for {dest}"}
+                )
             else:
                 logger.error(f"Failed to fetch knowledge or registry for {dest}: {e}")
-                state.emit({
-                    "type": "error",
-                    "message": f"Destination '{dest}' could not be resolved in any knowledge base or global registry."
-                })
+                state.emit(
+                    {
+                        "type": "error",
+                        "message": f"Destination '{dest}' could not be resolved in any knowledge base or global registry.",
+                    }
+                )
                 raise RuntimeError(f"Destination '{dest}' could not be resolved.")
 
     unique_contents = list(dict.fromkeys(all_chunks))
@@ -273,41 +295,80 @@ async def generator_node(
     Streams each token as an SSE chunk event for real-time frontend updates.
     """
     t0 = time.monotonic()
+    logger.info("[GENERATION START]")
     state.enter_node("generator")
-    state.emit({"type": "stage", "name": "Generating itinerary"})
 
-    # First pass: build a fresh prompt from the request + RAG context.
-    # Repair pass: reuse system prompt but inject the targeted repair instruction.
+    # In City-Scoped Generation, target_days dictates the segment being generated
+    target_days = state.target_days
+
+    # Always rebuild prompt (this allows injecting targeted instructions on repair)
+    state.emit({"type": "stage", "name": "Building AI prompt"})
+    logger.info("[PROMPT BUILD START]")
+    system_prompt, base_user_prompt = prompt_builder.build(
+        request=state.request,
+        rag_chunks=state.rag_chunks,
+        online_context=state.online_context,
+        chunks_are_off_topic=state.kb_miss,
+        city_transport_facts=state.city_transport_facts or [],
+        day_to_city=(
+            state.constraints.get("expected_day_mapping") if state.constraints else None
+        ),
+        target_days=target_days,
+        is_repair=(state.repair_attempts > 0),
+    )
+    logger.info("[PROMPT BUILD END]")
+    state.system_prompt = system_prompt
+
     if state.repair_attempts == 0:
-        state.emit({"type": "stage", "name": "Building AI prompt"})
-        system_prompt, user_prompt = prompt_builder.build(
-            request=state.request,
-            rag_chunks=state.rag_chunks,
-            online_context=state.online_context,
-            chunks_are_off_topic=state.kb_miss,
-            city_transport_facts=state.city_transport_facts or [],
-        )
-        state.system_prompt = system_prompt
+        user_prompt = base_user_prompt
         state.user_prompt = user_prompt
     else:
-        # Repair pass: keep system context, swap user message to repair prompt.
-        user_prompt = state.repair_prompt
+        # Repair pass: append the violation report instructions
+        user_prompt = (
+            f"{base_user_prompt}\n\n[VALIDATION FEEDBACK]\n{state.repair_prompt}"
+        )
+
+    # Note: SSE event for stage is already emitted by core.py per city, so no need to emit here
+    # state.emit({"type": "stage", "name": "Generating itinerary"})
 
     logger.info(
-        "Generator streaming (%s, attempt %d).",
-        ", ".join(state.request.destinations),
+        "Generator streaming segment %s (attempt %d).",
+        state.target_city,
         state.repair_attempts + 1,
     )
 
+    logger.info("[LLM START]")
     full_response = ""
-    async for token in llm_client.stream(
-        state.system_prompt,
-        user_prompt,
-        expected_days=state.request.duration_days,
-    ):
-        full_response += token
-        state.emit({"type": "chunk", "content": token})
+    first_token_received = False
+    
+    expected_days_count = len(target_days) if target_days else state.request.duration_days
 
+    try:
+        async for token in llm_client.stream(
+            state.system_prompt,
+            user_prompt,
+            expected_days=expected_days_count,
+        ):
+            if not first_token_received:
+                logger.info("[LLM FIRST TOKEN]")
+                first_token_received = True
+
+            full_response += token
+            state.emit({"type": "chunk", "content": token})
+
+            if time.monotonic() - t0 > 600:
+                logger.error("Generation exceeded 600 seconds. Forcing timeout.")
+                raise TimeoutError("GENERATION_TIMEOUT")
+    except TimeoutError:
+        state.emit(
+            {
+                "type": "error",
+                "message": "GENERATION_TIMEOUT: The AI took too long to produce a valid itinerary.",
+            }
+        )
+        raise
+
+    logger.info("[LLM END]")
     state.generated_text = full_response
 
     state.record_trace(
@@ -337,19 +398,65 @@ async def parser_node(
     If parsing itself fails, records the error and transitions to 'failed'.
     """
     t0 = time.monotonic()
+    logger.info("[PARSER START]")
     state.enter_node("parser")
 
     try:
-        state.itinerary = itinerary_parser.parse(
+        day_to_city = (
+            state.constraints.get("expected_day_mapping") if state.constraints else None
+        )
+        parsed_itinerary = itinerary_parser.parse(
             raw_response=state.generated_text,
             trip_request=state.request,
             model_used=llm_client.model_name,
+            day_to_city=day_to_city,
         )
+
+        # Targeted Repair Merge: If we just repaired specific days, merge them into the original itinerary
+        if state.repair_attempts > 0 and state.target_days and state.original_itinerary:
+            merged_days = []
+            for d in range(1, state.request.duration_days + 1):
+                if d in state.target_days:
+                    # Use newly generated day
+                    new_day = next(
+                        (nd for nd in parsed_itinerary.days if nd.day_number == d), None
+                    )
+                    if new_day:
+                        merged_days.append(new_day)
+                    else:
+                        old_day = next(
+                            (
+                                od
+                                for od in state.original_itinerary.days
+                                if od.day_number == d
+                            ),
+                            None,
+                        )
+                        if old_day:
+                            merged_days.append(old_day)
+                else:
+                    # Use previously valid day
+                    old_day = next(
+                        (
+                            od
+                            for od in state.original_itinerary.days
+                            if od.day_number == d
+                        ),
+                        None,
+                    )
+                    if old_day:
+                        merged_days.append(old_day)
+
+            parsed_itinerary.days = merged_days
+
+        state.itinerary = parsed_itinerary
     except Exception as exc:  # noqa: BLE001
         logger.error("Parser failed: %s", exc)
         state.status = "failed"
-        state.error_message = f"Parsing error: {exc}"
+        state.error_message = f"Parser failure: {exc}"
         state.emit({"type": "error", "message": state.error_message})
+
+    logger.info("[PARSER END]")
 
     state.record_trace(
         TraceEvent(
@@ -407,11 +514,26 @@ async def validator_node(state: WorkflowState) -> WorkflowState:
     Clean validation → status = "success".
     """
     t0 = time.monotonic()
+    logger.info("[VALIDATOR START]")
     state.enter_node("validator")
 
     if state.itinerary is None:
         # Parser already set status = "failed"; nothing to validate.
         return state
+        
+    # Inject segment expected days for validation
+    if state.target_days:
+        if not state.constraints:
+            state.constraints = {}
+        state.constraints["expected_days"] = len(state.target_days)
+        
+    # Inject RAG chunks for POI Grounding and Cross-City check
+    if state.constraints is not None:
+        state.constraints["global_rag_chunks"] = state.rag_chunks
+        # We need the filtered chunks used for THIS segment
+        target = state.target_city.lower() if state.target_city else ""
+        segment_chunks = [c for c in state.rag_chunks if target in c.lower()]
+        state.constraints["segment_rag_chunks"] = segment_chunks
 
     report = ItineraryValidator.validate(
         itinerary=state.itinerary,
@@ -431,6 +553,8 @@ async def validator_node(state: WorkflowState) -> WorkflowState:
             state.repair_attempts + 1,
             report.hard_violations,
         )
+
+    logger.info("[VALIDATOR END]")
 
     state.record_trace(
         TraceEvent(
@@ -457,15 +581,37 @@ async def repair_node(state: WorkflowState) -> WorkflowState:
     The actual LLM call happens in the next Generator invocation.
     """
     t0 = time.monotonic()
+    logger.info("[REPAIR START]")
     state.enter_node("repair")
     state.emit({"type": "stage", "name": "Repairing itinerary"})
 
-    state.repair_prompt = state.violation_report.to_repair_prompt(
-        expected_days=state.request.duration_days
-    )
+    # Backup the original itinerary for merging later
+    state.original_itinerary = state.itinerary
+
+    # Identify which days to repair
+    target_days = state.violation_report.target_days
+    duration_days = state.request.duration_days
+
+    # Also repair any missing days
+    if state.itinerary:
+        generated_days = [d.day_number for d in state.itinerary.days]
+        missing_days = [
+            d for d in range(1, duration_days + 1) if d not in generated_days
+        ]
+        combined_targets = sorted(list(set(target_days + missing_days)))
+    else:
+        combined_targets = list(range(1, duration_days + 1))
+
+    if not combined_targets:
+        combined_targets = list(range(1, duration_days + 1))
+
+    state.target_days = combined_targets
+
+    state.repair_prompt = state.violation_report.to_repair_prompt()
     state.repair_attempts += 1
 
     logger.info("Repair loop iteration %d initiated.", state.repair_attempts)
+    logger.info("[REPAIR END]")
 
     state.record_trace(
         TraceEvent(
@@ -497,21 +643,26 @@ async def finalize_node(
     state.itinerary.kb_miss = state.kb_miss
     if state.planning_mode == "PARTIAL" and state.original_itinerary:
         target = state.target_days[0] if state.target_days else 1
-        new_day = next((d for d in state.itinerary.days if d.day_number == target), None)
+        new_day = next(
+            (d for d in state.itinerary.days if d.day_number == target), None
+        )
         if not new_day and state.itinerary.days:
             new_day = state.itinerary.days[0]
             new_day.day_number = target
-            
+
         if new_day:
             for i, d in enumerate(state.original_itinerary.days):
                 if d.day_number == target:
                     state.original_itinerary.days[i] = new_day
                     break
-            
-            state.original_itinerary.id = state.original_itinerary.id or state.itinerary.id
+
+            state.original_itinerary.id = (
+                state.original_itinerary.id or state.itinerary.id
+            )
             itinerary_id = await itinerary_repo.save(state.original_itinerary)
-            
+
             import dataclasses
+
             state.emit(
                 {
                     "type": "done",
@@ -522,7 +673,9 @@ async def finalize_node(
                 }
             )
         else:
-            state.emit({"type": "error", "message": "Failed to extract regenerated day."})
+            state.emit(
+                {"type": "error", "message": "Failed to extract regenerated day."}
+            )
     else:
         itinerary_id = await itinerary_repo.save(state.itinerary)
         state.itinerary.id = itinerary_id

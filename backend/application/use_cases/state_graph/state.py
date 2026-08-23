@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-MAX_REPAIR_ATTEMPTS: int = 3
+MAX_REPAIR_ATTEMPTS: int = 1
 
 
 @dataclass
@@ -73,29 +73,32 @@ class WorkflowState:
     raw_response: str = ""  # Alias kept for checkpoint deserialization
 
     # ── Parsed & validated output ──────────────────────────────────────────────
-    itinerary: "Itinerary | None" = None          # Current working itinerary
+    itinerary: "Itinerary | None" = None  # Current working itinerary
     original_itinerary: "Itinerary | None" = None  # Preserved for partial repair
-    parsed_itinerary: "Itinerary | None" = None    # After parser node
-    merged_itinerary: "Itinerary | None" = None    # After partial-repair merge
+    parsed_itinerary: "Itinerary | None" = None  # After parser node
+    merged_itinerary: "Itinerary | None" = None  # After partial-repair merge
     violation_report: "ViolationReport | None" = None
     validation_report: "ViolationReport | None" = None  # Alias for checkpoint compat
     resolutions: list[Any] = field(default_factory=list)  # HITL resolution options
 
     # ── Repair loop control ────────────────────────────────────────────────────
     repair_attempts: int = 0
-    repair_count: int = 0          # Alias kept for checkpoint deserialization
+    repair_count: int = 0  # Alias kept for checkpoint deserialization
     max_repairs: int = MAX_REPAIR_ATTEMPTS
     repair_prompt: str = ""
 
     # ── Workflow control (HITL / resume support) ───────────────────────────────
     workflow_id: str = field(default_factory=lambda: str(uuid.uuid4()))
-    workflow_status: str = "RUNNING"   # RUNNING | SUCCESS | FAILED | WAITING_FOR_HUMAN
-    planning_mode: str = "full"        # full | partial | regenerate
-    resume_from_node: str = ""         # Node to resume from on checkpoint restore
-    user_decision: str = ""            # Human-in-the-loop decision string
-    target_days: list[int] = field(default_factory=list)  # Days targeted for partial replan
-    user_replan_reason: str = ""       # Reason provided by user for partial replan
-    itinerary_id: str = ""             # ID assigned after persistence
+    workflow_status: str = "RUNNING"  # RUNNING | SUCCESS | FAILED | WAITING_FOR_HUMAN
+    planning_mode: str = "full"  # full | partial | regenerate
+    resume_from_node: str = ""  # Node to resume from on checkpoint restore
+    user_decision: str = ""  # Human-in-the-loop decision string
+    target_days: list[int] = field(
+        default_factory=list
+    )  # Days targeted for partial replan / segmented generation
+    target_city: str = ""  # The specific city being generated in the current segment
+    user_replan_reason: str = ""  # Reason provided by user for partial replan
+    itinerary_id: str = ""  # ID assigned after persistence
 
     # ── Final status ───────────────────────────────────────────────────────────
     # "running" | "success" | "failed" | "repair"
@@ -134,6 +137,7 @@ class WorkflowState:
         the next node (e.g. constraint_analysis) correctly rebuilds the world context.
         """
         import dataclasses
+
         if resolution_id == "increase_budget" and self.request:
             # We explicitly update the domain request parameter
             self.request = dataclasses.replace(self.request, budget=BudgetLevel.HIGH)
@@ -141,7 +145,7 @@ class WorkflowState:
             new_notes = f"{self.request.notes} (User override: relax constraints and allow cheaper/flexible alternatives.)"
             self.request = dataclasses.replace(self.request, notes=new_notes)
         elif resolution_id == "retry":
-            pass # Just retry with same constraints
+            pass  # Just retry with same constraints
         else:
             logger.warning("Unknown human resolution ID: %s", resolution_id)
 

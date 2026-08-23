@@ -113,7 +113,7 @@ async def test_graph_valid_path(
     final_state = save_calls[-1][0][1]
 
     assert final_state is not None
-    assert final_state.visited_nodes == ["constraint_analysis", "planner", "retriever", "generator", "parser", "optimizer", "validator", "finalize"]
+    assert final_state.visited_nodes == ["constraint_analysis", "transport_research", "planner", "retriever", "generator", "parser", "optimizer", "validator", "finalize"]
     assert final_state.violation_report.is_valid is True
     assert final_state.repair_attempts == 0
 
@@ -149,7 +149,7 @@ async def test_graph_repair_path(
 
     assert final_state is not None
     assert final_state.visited_nodes == [
-        "constraint_analysis", "planner", "retriever", "generator", "parser", "optimizer", "validator",
+        "constraint_analysis", "transport_research", "planner", "retriever", "generator", "parser", "optimizer", "validator",
         "repair", "generator", "parser", "optimizer", "validator",
         "finalize"
     ]
@@ -185,4 +185,4 @@ async def test_graph_max_repairs_exhausted(
     
     error_events = [e for e in events if e["type"] == "error"]
     assert len(error_events) > 0
-    assert "3 repair attempt" in error_events[0]["message"]
+    assert "Validation failure" in error_events[0]["message"]

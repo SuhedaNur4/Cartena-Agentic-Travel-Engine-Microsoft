@@ -14,7 +14,10 @@ Routing table:
 
 from __future__ import annotations
 
-from backend.application.use_cases.state_graph.state import MAX_REPAIR_ATTEMPTS, WorkflowState
+from backend.application.use_cases.state_graph.state import (
+    MAX_REPAIR_ATTEMPTS,
+    WorkflowState,
+)
 
 
 def route_after_parser(state: WorkflowState) -> str:

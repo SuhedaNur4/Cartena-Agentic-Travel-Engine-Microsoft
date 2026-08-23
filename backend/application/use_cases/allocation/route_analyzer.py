@@ -1,64 +1,63 @@
 """
-Route Analyzer for determining the optimal sequence of destinations.
+Route Analyzer.
+
+Determines the canonical route sequence for a trip.
+
+Design decision: The user-supplied destination order IS the route order.
+The system's job is to respect and preserve that order, not to optimize it.
+
+If a user enters: Kyoto → Munich → Lyon
+the backend must produce exactly: Kyoto → Munich → Lyon
+
+The LLM must NOT decide or reorder the route.
+The UI must present the route in this exact order.
+
+This class is kept as the single source of truth for route metadata
+(start city, ordered stops, end city) without mutating the user's order.
 """
 
-from typing import Any
 from pydantic import BaseModel
-
 from backend.domain.models.trip_request import TripRequest
-from backend.domain.models.trip_context import TripContext
+
 
 class RouteSequence(BaseModel):
     start_city: str
-    stops: list[str]
+    stops: list[str]  # Ordered destinations — user order preserved exactly
     end_city: str
 
 
 class RouteAnalyzer:
     """
-    Determines the optimal sequence of cities to visit based on flight context
-    and distance matrix.
+    Produces a RouteSequence from a TripRequest.
+
+    The stops list is the user-supplied destination order, unchanged.
+    start_city and end_city come from trip_context (origin/return) if provided,
+    otherwise default to the first and last destination.
     """
-    
+
     def analyze(self, request: TripRequest) -> RouteSequence:
         """
-        Calculates a deterministic route sequence.
+        Returns a RouteSequence that faithfully preserves the user's destination
+        order. No TSP optimization, no geographic reordering.
         """
         destinations = list(request.destinations)
-        
-        # Default start and end
-        start_city = destinations[0]
-        end_city = destinations[-1]
-        
-        # If trip context is provided, enforce start and end points based on arrival/return airports (cities)
+
+        # Derive start/end from trip_context if present; otherwise use the
+        # first and last destination as anchors.
+        start_city = destinations[0] if destinations else ""
+        end_city = destinations[-1] if destinations else ""
+
         if request.trip_context:
-            if request.trip_context.departure_airport and request.trip_context.departure_airport in destinations:
-                start_city = request.trip_context.departure_airport
-                
-            if request.trip_context.return_airport and request.trip_context.return_airport in destinations:
-                end_city = request.trip_context.return_airport
-                
-        # Build the stops in order
-        stops = []
-        
-        # Add start city first
-        stops.append(start_city)
-        
-        # Add intermediate cities (not start, not end)
-        for dest in destinations:
-            if dest != start_city and dest != end_city:
-                stops.append(dest)
-                
-        # Add end city if it's different from start city (or if there are multiple cities)
-        if end_city != start_city or len(destinations) == 1:
-            if len(destinations) > 1:
-                stops.append(end_city)
-                
-        # In a real implementation, this is where we would use a DistanceMatrix
-        # or TSP (Traveling Salesperson Problem) solver to optimally order the intermediate stops.
-        
+            if request.trip_context.origin_city:
+                start_city = request.trip_context.origin_city
+            if request.trip_context.return_city:
+                end_city = request.trip_context.return_city
+
+        # stops = user destination order, exactly as entered
+        stops = destinations
+
         return RouteSequence(
             start_city=start_city,
             stops=stops,
-            end_city=end_city
+            end_city=end_city,
         )

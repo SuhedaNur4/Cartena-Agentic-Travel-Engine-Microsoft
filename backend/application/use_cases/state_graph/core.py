@@ -113,7 +113,7 @@ class StateGraphEngine:
         planning_mode: str = "full",
         original_itinerary=None,
         target_days: list[int] | None = None,
-        user_replan_reason: str = ""
+        user_replan_reason: str = "",
     ) -> AsyncIterator[dict]:
         """
         Execute the full agentic workflow and yield SSE events.
@@ -126,14 +126,17 @@ class StateGraphEngine:
             state = await self._checkpoint_repo.get(workflow_id)
         if not state:
             if not request:
-                yield {"type": "error", "message": "TripRequest is required for new workflows."}
+                yield {
+                    "type": "error",
+                    "message": "TripRequest is required for new workflows.",
+                }
                 return
             state = WorkflowState(
                 request=request,
                 planning_mode=planning_mode,
                 original_itinerary=original_itinerary,
                 target_days=target_days or [],
-                user_replan_reason=user_replan_reason
+                user_replan_reason=user_replan_reason,
             )
             if workflow_id:
                 state.workflow_id = workflow_id
@@ -157,10 +160,13 @@ class StateGraphEngine:
             """Converts state trace events into a WorkflowTrace and persists it."""
             if not self._trace_repo:
                 return
-            
-            from backend.domain.models.trace import WorkflowTrace, TraceEvent as DomainTraceEvent
+
+            from backend.domain.models.trace import (
+                WorkflowTrace,
+                TraceEvent as DomainTraceEvent,
+            )
             from datetime import datetime
-            
+
             domain_events = []
             for ev in state.trace_events:
                 domain_ev = DomainTraceEvent(
@@ -170,13 +176,21 @@ class StateGraphEngine:
                     planning_mode=state.planning_mode,
                     repair_count=state.repair_attempts,
                     workflow_status=state.workflow_status,
-                    validation_result=state.violation_report.is_valid if state.violation_report else None,
-                    model_name=self._llm.model_name if hasattr(self._llm, 'model_name') else None,
+                    validation_result=(
+                        state.violation_report.is_valid
+                        if state.violation_report
+                        else None
+                    ),
+                    model_name=(
+                        self._llm.model_name
+                        if hasattr(self._llm, "model_name")
+                        else None
+                    ),
                     error_type=None,
-                    metadata=dict(ev.metadata)
+                    metadata=dict(ev.metadata),
                 )
                 domain_events.append(domain_ev)
-                
+
             if domain_events and was_resumed:
                 domain_events[0].metadata["resumed"] = True
                 domain_events[0].metadata["resume_from_node"] = resume_target
@@ -184,11 +198,13 @@ class StateGraphEngine:
             total_duration = sum(e.duration_ms for e in domain_events)
             trace = WorkflowTrace(
                 workflow_id=state.workflow_id,
-                start_time=domain_events[0].timestamp if domain_events else datetime.utcnow(),
+                start_time=(
+                    domain_events[0].timestamp if domain_events else datetime.utcnow()
+                ),
                 end_time=datetime.utcnow(),
                 events=domain_events,
                 final_status=final_status,
-                total_duration_ms=total_duration
+                total_duration_ms=total_duration,
             )
             try:
                 await self._trace_repo.save(trace)
@@ -200,7 +216,8 @@ class StateGraphEngine:
 
         try:
             # ── Phase 1: Context Gathering ─────────────────────────────────────
-            if skip and state.resume_from_node == "resolver": skip = False
+            if skip and state.resume_from_node == "resolver":
+                skip = False
             if not skip:
                 if self._registry_resolver:
                     state = await resolver_node(state, self._registry_resolver)
@@ -208,32 +225,36 @@ class StateGraphEngine:
                 async for event in drain():
                     yield event
 
-            if skip and state.resume_from_node == "constraint_analysis": skip = False
+            if skip and state.resume_from_node == "constraint_analysis":
+                skip = False
             if not skip:
                 state = await constraint_node(state)
                 await save_checkpoint("transport_research")
                 async for event in drain():
                     yield event
 
-            if skip and state.resume_from_node == "transport_research": skip = False
+            if skip and state.resume_from_node == "transport_research":
+                skip = False
             if not skip:
                 state = await transport_research_node(
                     state,
                     transport_service=self._transport_service,
-                    route_leg_builder=self._route_leg_builder
+                    route_leg_builder=self._route_leg_builder,
                 )
                 await save_checkpoint("planner")
                 async for event in drain():
                     yield event
 
-            if skip and state.resume_from_node == "planner": skip = False
+            if skip and state.resume_from_node == "planner":
+                skip = False
             if not skip:
                 state = await planner_node(state, self._online_adapters)
                 await save_checkpoint("retriever")
                 async for event in drain():
                     yield event
 
-            if skip and state.resume_from_node == "retriever": skip = False
+            if skip and state.resume_from_node == "retriever":
+                skip = False
             if not skip:
                 state = await retriever_node(state, self._knowledge_service)
                 await save_checkpoint("generator")
@@ -241,97 +262,199 @@ class StateGraphEngine:
                     yield event
 
             # ── Phase 2: Generation + Validation (with Repair Loop) ────────────
-            while True:
-                if skip and state.resume_from_node == "generator": skip = False
-                if not skip:
-                    state = await generator_node(state, self._llm)
-                    await save_checkpoint("parser")
-                    async for event in drain():
-                        yield event
+            import asyncio
+            import time
+            from backend.domain.models.itinerary import Itinerary
 
-                if skip and state.resume_from_node == "parser": skip = False
-                if not skip:
-                    state = await parser_node(state, self._llm)
-                    async for event in drain():
-                        yield event
+            # 1. Build city-scoped segments
+            segments = []
+            if state.request and getattr(state.request, "allocations", None):
+                current_day = 1
+                for city, days_count in state.request.allocations.items():
+                    segment_days = list(range(current_day, current_day + days_count))
+                    segments.append({"city": city, "days": segment_days})
+                    current_day += days_count
+            else:
+                # Fallback if no allocations
+                segments = [{"city": d, "days": []} for d in (state.request.destinations if state.request else [])]
 
-                    next_after_parser = route_after_parser(state)
-                    if next_after_parser == "failed":
-                        await _save_trace("FAILED")
-                        return
-                    await save_checkpoint("optimizer")
+            # Preserve global contexts
+            global_rag = list(state.rag_chunks)
+            global_weather = list(state.online_context)
+            global_transport = list(state.city_transport_facts)
+            
+            merged_itinerary = Itinerary(
+                trip_request=state.request,
+                days=[],
+                model_used=self._llm.model_name
+            )
 
-                if skip and state.resume_from_node == "optimizer": skip = False
-                if not skip:
-                    state = await optimize_node(state)
-                    async for event in drain():
-                        yield event
+            # 2. Iterate over segments
+            for segment_index, segment in enumerate(segments):
+                city = segment["city"]
+                state.target_city = city
+                state.target_days = segment["days"]
+                state.repair_attempts = 0
+                state.itinerary = None
+                state.parsed_itinerary = None
+
+                # Scope context for THIS city (case-insensitive substring match)
+                state.rag_chunks = [c for c in global_rag if city.lower() in c.lower()]
+                state.online_context = global_weather  # Weather is usually global or lacks city name in our adapter
+                state.city_transport_facts = [
+                    f for f in global_transport 
+                    if getattr(f, "city", "").lower() == city.lower()
+                ]
+
+                while True:
+                    if skip and state.resume_from_node == "generator":
+                        skip = False
+                    if not skip:
+                        t0 = time.time()
+                        logger.info(f"[STAGE] Generating itinerary ({city}) | [LLM] started...")
                         
-                    next_after_optimizer = route_after_optimizer(state)
-                    if next_after_optimizer == "failed":
+                        # Emit segmented SSE event
+                        state.emit({"type": "stage", "name": f"Generating itinerary ({city})", "city": city})
+
+                        generator_task = asyncio.create_task(
+                            generator_node(state, self._llm)
+                        )
+                        while not generator_task.done():
+                            async for event in drain():
+                                yield event
+                            await asyncio.sleep(0.05)
+
+                        state = generator_task.result()
+                        logger.info(
+                            f"[STAGE] Generating itinerary ({city}) | [Latency] {(time.time() - t0)*1000:.0f} ms"
+                        )
+                        async for event in drain():
+                            yield event
+
+                        await save_checkpoint("parser")
+
+                    if skip and state.resume_from_node == "parser":
+                        skip = False
+                    if not skip:
+                        t0 = time.time()
+                        state = await parser_node(state, self._llm)
+                        logger.info(
+                            f"[STAGE] Parsing ({city}) | [Latency] {(time.time() - t0)*1000:.0f} ms"
+                        )
+                        async for event in drain():
+                            yield event
+
+                        next_after_parser = route_after_parser(state)
+                        if next_after_parser == "failed":
+                            await _save_trace("FAILED")
+                            return
+                        await save_checkpoint("optimizer")
+
+                    if skip and state.resume_from_node == "optimizer":
+                        skip = False
+                    if not skip:
+                        state = await optimize_node(state)
+                        async for event in drain():
+                            yield event
+
+                        next_after_optimizer = route_after_optimizer(state)
+                        if next_after_optimizer == "failed":
+                            await _save_trace("FAILED")
+                            return
+                        await save_checkpoint("validator")
+
+                    if skip and state.resume_from_node == "validator":
+                        skip = False
+                    if not skip:
+                        state = await validator_node(state)
+                        async for event in drain():
+                            yield event
+
+                    # We are definitely past the resume point once we hit validation logic
+                    skip = False
+
+                    next_after_validator = route_after_validator(state)
+
+                    if next_after_validator == "failed":
+                        error_msg = f"Validation failure in {city}. Generation Failed due to validation errors."
+                        if (
+                            state.violation_report
+                            and state.violation_report.hard_violations
+                        ):
+                            error_msg += " Violations: " + " | ".join(
+                                state.violation_report.hard_violations
+                            )
+                        yield {"type": "error", "message": error_msg}
                         await _save_trace("FAILED")
                         return
-                    await save_checkpoint("validator")
+                    
+                    if next_after_validator == "finalize":
+                        # Break out of repair loop, segment successful
+                        break
 
-                if skip and state.resume_from_node == "validator": skip = False
-                if not skip:
-                    state = await validator_node(state)
-                    async for event in drain():
-                        yield event
+                    if next_after_validator == "repair":
+                        # HITL TRIGGER
+                        if (
+                            state.violation_report
+                            and getattr(state.violation_report, "severity", "ERROR")
+                            == "CRITICAL"
+                        ):
+                            state.workflow_status = "WAITING_HUMAN"
+                            # Resume from constraint_analysis because human resolution updates inputs
+                            await save_checkpoint("constraint_analysis")
+                            logger.warning(
+                                "HITL triggered for %s. Suspending workflow %s.", city, state.workflow_id
+                            )
+                            yield {
+                                "type": "human_review_required",
+                                "workflow_id": state.workflow_id,
+                                "violations": state.violation_report.hard_violations,
+                                "resolutions": [
+                                    r.__dict__ for r in state.violation_report.resolutions
+                                ],
+                                "message": f"Critical violation detected in {city}. Human authority required.",
+                            }
+                            # We do NOT save a failed trace here, we just suspend.
+                            return
 
-                # We are definitely past the resume point once we hit validation logic
-                skip = False
+                        await save_checkpoint("repair")
+                        state = await repair_node(state)
+                        await save_checkpoint("generator")
+                        async for event in drain():
+                            yield event
+                        continue
 
-                next_after_validator = route_after_validator(state)
-
-                if next_after_validator == "finalize":
-                    await save_checkpoint("finalize")
-                    state = await finalize_node(state, self._repo)
-                    # Clear resume node on completion so it doesn't resume again
-                    await save_checkpoint("")
-                    async for event in drain():
-                        yield event
-                    await _save_trace("SUCCESS")
+                    logger.error(
+                        "Repair loop exhausted after %d attempts for '%s'.",
+                        state.repair_attempts,
+                        city
+                    )
+                    yield {
+                        "type": "error",
+                        "message": (
+                            f"Generation failure: Could not produce a valid itinerary for {city} after "
+                            f"{state.repair_attempts} repair attempt(s). Please try again."
+                        ),
+                    }
+                    await _save_trace("FAILED")
                     return
 
-                if next_after_validator == "repair":
-                    # HITL TRIGGER
-                    if state.violation_report and getattr(state.violation_report, "severity", "ERROR") == "CRITICAL":
-                        state.workflow_status = "WAITING_HUMAN"
-                        # Resume from constraint_analysis because human resolution updates inputs
-                        await save_checkpoint("constraint_analysis")
-                        logger.warning("HITL triggered. Suspending workflow %s.", state.workflow_id)
-                        yield {
-                            "type": "human_review_required",
-                            "workflow_id": state.workflow_id,
-                            "violations": state.violation_report.hard_violations,
-                            "resolutions": [r.__dict__ for r in state.violation_report.resolutions],
-                            "message": "Critical violation detected. Human authority required."
-                        }
-                        # We do NOT save a failed trace here, we just suspend.
-                        return
-
-                    await save_checkpoint("repair")
-                    state = await repair_node(state)
-                    await save_checkpoint("generator")
-                    async for event in drain():
-                        yield event
-                    continue
-
-                logger.error(
-                    "Repair loop exhausted after %d attempts for '%s'.",
-                    state.repair_attempts,
-                    ", ".join(state.request.destinations) if state.request else "unknown",
-                )
-                yield {
-                    "type": "error",
-                    "message": (
-                        f"Could not produce a valid itinerary after "
-                        f"{state.repair_attempts} repair attempt(s). Please try again."
-                    ),
-                }
-                await _save_trace("FAILED")
-                return
+                # Segment loop completed successfully, merge it
+                if state.itinerary and state.itinerary.days:
+                    merged_itinerary.days.extend(state.itinerary.days)
+                
+            # All segments completed
+            state.itinerary = merged_itinerary
+            
+            # Finalize node for global save
+            await save_checkpoint("finalize")
+            state = await finalize_node(state, self._repo)
+            # Clear resume node on completion so it doesn't resume again
+            await save_checkpoint("")
+            async for event in drain():
+                yield event
+            await _save_trace("SUCCESS")
+            return
 
         except Exception as exc:  # noqa: BLE001
             logger.exception("Unhandled exception in StateGraphEngine: %s", exc)
