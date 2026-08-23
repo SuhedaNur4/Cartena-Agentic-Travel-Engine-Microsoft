@@ -46,26 +46,28 @@ class SQLiteVisitedPlaceRepository(IVisitedPlaceRepository):
         if not self._initialized:
             await db.execute(_CREATE_TABLE)
             await db.commit()
-            
+
             # Forward migration approach (same as itineraries)
             async with db.execute("PRAGMA table_info(visited_places)") as cur:
                 existing = {row[1] async for row in cur}
-                
+
             for col_name, alter_sql in _MIGRATIONS:
                 if col_name not in existing:
                     await db.execute(alter_sql)
-                    logger.info("DB migration: added column '%s' to visited_places", col_name)
-                    
+                    logger.info(
+                        "DB migration: added column '%s' to visited_places", col_name
+                    )
+
             await db.commit()
             self._initialized = True
 
     async def save(self, place: VisitedPlace) -> None:
         async with aiosqlite.connect(self._db_path) as db:
             await self._ensure_schema(db)
-            
+
             visited_str = place.visited_at.isoformat() if place.visited_at else None
             now_str = datetime.utcnow().isoformat()
-            
+
             # Upsert
             query = """
             INSERT INTO visited_places (id, country, city, latitude, longitude, visited_at, created_at)
@@ -77,7 +79,7 @@ class SQLiteVisitedPlaceRepository(IVisitedPlaceRepository):
                 longitude=excluded.longitude,
                 visited_at=excluded.visited_at
             """
-            
+
             await db.execute(
                 query,
                 (
@@ -95,9 +97,9 @@ class SQLiteVisitedPlaceRepository(IVisitedPlaceRepository):
     async def get_all(self) -> list[VisitedPlace]:
         async with aiosqlite.connect(self._db_path) as db:
             await self._ensure_schema(db)
-            
+
             query = "SELECT id, country, city, latitude, longitude, visited_at FROM visited_places ORDER BY created_at DESC"
-            
+
             places = []
             async with db.execute(query) as cur:
                 async for row in cur:
@@ -108,7 +110,7 @@ class SQLiteVisitedPlaceRepository(IVisitedPlaceRepository):
                         city=row[2],
                         latitude=row[3],
                         longitude=row[4],
-                        visited_at=visited_at
+                        visited_at=visited_at,
                     )
                     places.append(place)
             return places
@@ -116,13 +118,13 @@ class SQLiteVisitedPlaceRepository(IVisitedPlaceRepository):
     async def get_by_id(self, place_id: str) -> VisitedPlace | None:
         async with aiosqlite.connect(self._db_path) as db:
             await self._ensure_schema(db)
-            
+
             query = "SELECT id, country, city, latitude, longitude, visited_at FROM visited_places WHERE id = ?"
             async with db.execute(query, (place_id,)) as cur:
                 row = await cur.fetchone()
                 if not row:
                     return None
-                    
+
                 visited_at = datetime.fromisoformat(row[5]) if row[5] else None
                 return VisitedPlace(
                     id=row[0],
@@ -130,15 +132,15 @@ class SQLiteVisitedPlaceRepository(IVisitedPlaceRepository):
                     city=row[2],
                     latitude=row[3],
                     longitude=row[4],
-                    visited_at=visited_at
+                    visited_at=visited_at,
                 )
 
     async def delete(self, place_id: str) -> bool:
         async with aiosqlite.connect(self._db_path) as db:
             await self._ensure_schema(db)
-            
+
             query = "DELETE FROM visited_places WHERE id = ?"
             cursor = await db.execute(query, (place_id,))
             await db.commit()
-            
+
             return cursor.rowcount > 0
