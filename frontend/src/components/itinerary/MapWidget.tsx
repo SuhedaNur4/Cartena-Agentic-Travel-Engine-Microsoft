@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { MapContainer, TileLayer, Marker, Popup, Polyline } from 'react-leaflet'
+import { MapContainer, TileLayer, Marker, Popup, Polyline, FeatureGroup } from 'react-leaflet'
 import 'leaflet/dist/leaflet.css'
 import L from 'leaflet'
 
@@ -14,8 +14,8 @@ import type { TravelLeg } from '../../types/itinerary'
 
 interface MapWidgetProps {
   destination: string
-  markers?: { label: string, lat: number, lon: number }[]
-  daily_routes?: { day: number, markers: { label: string, lat: number, lon: number }[] }[]
+  markers?: { label: string, query?: string, lat?: number, lon?: number }[]
+  daily_routes?: { day: number, markers: { label: string, query?: string, lat?: number, lon?: number }[] }[]
   travel_legs?: TravelLeg[]
 }
 
@@ -23,6 +23,7 @@ export function MapWidget({ destination, markers = [], daily_routes = [], travel
   const [coords, setCoords] = useState<[number, number] | null>(null)
   const [routeCoords, setRouteCoords] = useState<[number, number][]>([])
   const [cityMarkers, setCityMarkers] = useState<{name: string, pos: [number, number]}[]>([])
+  const [resolvedDailyRoutes, setResolvedDailyRoutes] = useState<{ day: number, markers: { label: string, lat: number, lon: number }[] }[]>([])
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -76,7 +77,7 @@ export function MapWidget({ destination, markers = [], daily_routes = [], travel
             setCityMarkers(cMarkers)
             setCoords(resolvedCoords[0]) // center on first city
           } else {
-            setError('Konum bulunamadı.')
+            setError('Location not found.')
           }
         }
         return
@@ -88,8 +89,49 @@ export function MapWidget({ destination, markers = [], daily_routes = [], travel
         if (c) {
           setCoords(c)
         } else {
-          setError('Konum bulunamadı.')
+          setCoords([20, 0])
+          setError('Map rate limited. Showing world view.')
         }
+      }
+
+      // 3. Geocode POIs for daily_routes
+      if (daily_routes && daily_routes.length > 0) {
+        const newRoutes = []
+        let routeLats = 0
+        let routeLons = 0
+        let routePtsCount = 0
+
+        for (const route of daily_routes) {
+          const newMarkers = []
+          for (const m of route.markers) {
+            if (m.lat && m.lon) {
+              newMarkers.push({ label: m.label, lat: m.lat, lon: m.lon })
+              routeLats += m.lat
+              routeLons += m.lon
+              routePtsCount++
+            } else if (m.query) {
+              // Rate limit protection: delay before geocoding
+              await new Promise(resolve => setTimeout(resolve, 800))
+              const pc = await fetchCoordsForCity(`${m.query}, ${destination}`)
+              if (pc) {
+                newMarkers.push({ label: m.label, lat: pc[0], lon: pc[1] })
+                routeLats += pc[0]
+                routeLons += pc[1]
+                routePtsCount++
+              }
+            }
+          }
+          newRoutes.push({ day: route.day, markers: newMarkers })
+        }
+        if (active) {
+            setResolvedDailyRoutes(newRoutes)
+            // Center map on the average of all POIs instead of just the city center
+            if (routePtsCount > 0 && !travel_legs) {
+                setCoords([routeLats / routePtsCount, routeLons / routePtsCount])
+            }
+        }
+      } else {
+        if (active) setResolvedDailyRoutes([])
       }
     }
 
@@ -100,14 +142,6 @@ export function MapWidget({ destination, markers = [], daily_routes = [], travel
     }
   }, [destination])
 
-  if (error) {
-    return (
-      <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#F5ECD2', color: '#8c7e6c', fontFamily: '"DM Sans", sans-serif', fontSize: '15px' }}>
-        {error}
-      </div>
-    )
-  }
-
   if (!coords) {
     return (
       <div style={{ width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#F5ECD2', color: '#8c7e6c', fontFamily: '"DM Sans", sans-serif', fontSize: '15px' }}>
@@ -117,16 +151,33 @@ export function MapWidget({ destination, markers = [], daily_routes = [], travel
   }
 
   return (
-    <MapContainer 
-      center={coords} 
-      zoom={12} 
-      scrollWheelZoom={false} 
-      style={{ width: '100%', height: '100%', borderRadius: '12px', zIndex: 1 }}
-    >
-      <TileLayer
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OSM</a>'
-        url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-      />
+    <div style={{ position: 'relative', width: '100%', height: '100%' }}>
+      {/* Tourist map icon — top-left decorative badge */}
+      <div className="no-print" style={{
+        position: 'absolute', top: '10px', left: '10px', zIndex: 1000,
+        background: 'rgba(255,255,255,0.95)',
+        backdropFilter: 'blur(8px)',
+        borderRadius: '16px',
+        padding: '6px 12px 6px 8px',
+        display: 'flex', alignItems: 'center', gap: '8px',
+        boxShadow: '0 4px 16px rgba(0,0,0,0.15)',
+        border: '1px solid rgba(255,255,255,0.8)',
+      }}>
+        <div style={{ width: '32px', height: '32px', borderRadius: '10px', overflow: 'hidden', boxShadow: '0 2px 8px rgba(0,0,0,0.1)' }}>
+          <img src="/clay_map.jpg" alt="Map icon" style={{ width: '100%', height: '100%', objectFit: 'cover' }} />
+        </div>
+        <span style={{ fontFamily: 'var(--font-ui)', fontSize: '0.75rem', fontWeight: 800, color: '#37474F', letterSpacing: '0.5px', textTransform: 'uppercase' }}>Map</span>
+      </div>
+      <MapContainer 
+        center={coords} 
+        zoom={error ? 2 : 12} 
+        scrollWheelZoom={true} 
+        style={{ width: '100%', height: '100%', borderRadius: '24px', zIndex: 1 }}
+      >
+        <TileLayer
+          attribution='&copy; <a href="https://www.esri.com/">Esri</a>'
+          url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}"
+        />
       
       {routeCoords.length > 1 && (
         <Polyline positions={routeCoords} color="#FF6B6B" weight={4} dashArray="10, 10" />
@@ -136,24 +187,24 @@ export function MapWidget({ destination, markers = [], daily_routes = [], travel
         cityMarkers.map((cm, i) => (
           <Marker key={`city-${i}`} position={cm.pos}>
             <Popup>
-              <span style={{ fontFamily: '"DM Sans", sans-serif', fontWeight: 600 }}>{cm.name} (Merkez)</span>
+              <span style={{ fontFamily: '"DM Sans", sans-serif', fontWeight: 600 }}>{cm.name} (Center)</span>
             </Popup>
           </Marker>
         ))
       ) : (
         <Marker position={coords}>
           <Popup>
-            <span style={{ fontFamily: '"DM Sans", sans-serif', fontWeight: 600 }}>{destination} (Merkez)</span>
+            <span style={{ fontFamily: '"DM Sans", sans-serif', fontWeight: 600 }}>{destination} (Center)</span>
           </Popup>
         </Marker>
       )}
 
       {/* Daily Routes (Polylines + Markers) */}
-      {daily_routes.map((route, idx) => {
+      {resolvedDailyRoutes.map((route, idx) => {
         const positions = route.markers.map(m => [m.lat, m.lon] as [number, number])
         const color = ['#4CAF50', '#2196F3', '#9C27B0', '#FF9800', '#F44336'][idx % 5]
         return (
-          <div key={`route-${route.day}`}>
+          <FeatureGroup key={`route-${route.day}`}>
             {positions.length > 1 && (
               <Polyline positions={positions} color={color} weight={3} opacity={0.7} />
             )}
@@ -164,18 +215,47 @@ export function MapWidget({ destination, markers = [], daily_routes = [], travel
                 </Popup>
               </Marker>
             ))}
-          </div>
+          </FeatureGroup>
         )
       })}
 
       {/* Fallback markers if daily_routes is not provided */}
-      {daily_routes.length === 0 && markers.map((m, i) => (
-        <Marker key={`fallback-m-${i}`} position={[m.lat, m.lon]}>
+      {daily_routes.length === 0 && markers.filter(m => m.lat && m.lon).map((m, i) => (
+        <Marker key={`fallback-m-${i}`} position={[m.lat as number, m.lon as number]}>
           <Popup>
             <span style={{ fontFamily: '"DM Sans", sans-serif', fontWeight: 600 }}>{m.label}</span>
           </Popup>
         </Marker>
       ))}
     </MapContainer>
+      <div style={{ position: 'absolute', bottom: '16px', right: '16px', zIndex: 1000 }}>
+        {(() => {
+          let mapLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(destination)}`
+          
+          if (resolvedDailyRoutes.length > 0) {
+            const pts = resolvedDailyRoutes.flatMap(r => r.markers)
+            if (pts.length > 0) {
+              // Create a directions URL
+              const origin = pts[0]
+              const dest = pts[pts.length - 1]
+              const waypoints = pts.slice(1, -1).map(p => `${p.lat},${p.lon}`).join('|')
+              mapLink = `https://www.google.com/maps/dir/?api=1&origin=${origin.lat},${origin.lon}&destination=${dest.lat},${dest.lon}${waypoints ? `&waypoints=${waypoints}` : ''}&travelmode=walking`
+            }
+          }
+
+          return (
+            <a 
+              href={mapLink} 
+              target="_blank" 
+              rel="noopener noreferrer"
+              className="btn btn-primary"
+              style={{ padding: '8px 16px', fontSize: '13px', borderRadius: '12px', boxShadow: '0 4px 6px rgba(0,0,0,0.1)' }}
+            >
+              🗺️ Open in Google Maps
+            </a>
+          )
+        })()}
+      </div>
+    </div>
   )
 }

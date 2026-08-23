@@ -20,8 +20,7 @@ class Settings(BaseSettings):
 
     # ── LLM Provider ──────────────────────────────────────────────────────────
     llm_provider: str = "ollama"  # Default to ollama
-    
-    
+
     # ── Ollama Local ──────────────────────────────────────────────────────────
     ollama_llm_model: str = "phi4-mini:latest"
 

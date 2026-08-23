@@ -14,10 +14,12 @@ from backend.domain.models.trip_context import TripContext
 
 
 class BudgetLevel(str, Enum):
+    BACKPACKER = "backpacker"
     LOW = "low"
     MEDIUM = "medium"
     HIGH = "high"
     LUXURY = "luxury"
+    ULTRA_LUXURY = "ultra_luxury"
 
     @classmethod
     def from_label(cls, label: str) -> "BudgetLevel":
@@ -32,6 +34,9 @@ class Interest(str, Enum):
     SHOPPING = "shopping"
     NATURE = "nature"
     NIGHTLIFE = "nightlife"
+    HISTORY = "history"
+    ARCHITECTURE = "architecture"
+    ART = "art"
 
 
 @dataclass(frozen=True)
@@ -43,8 +48,10 @@ class TripRequest:
     budget: BudgetLevel
     interests: tuple[Interest, ...]
     notes: str = ""
-    start_date: date | None = None   # Optional trip start date; used for weather forecast
-    allocation_mode: str = "AI"      # "USER" or "AI"
+    start_date: date | None = (
+        None  # Optional trip start date; used for weather forecast
+    )
+    allocation_mode: str = "AI"  # "USER" or "AI"
     allocations: dict[str, int] = field(default_factory=dict)
     trip_context: TripContext | None = None
     use_travel_history: bool = False

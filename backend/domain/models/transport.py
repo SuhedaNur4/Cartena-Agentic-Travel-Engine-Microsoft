@@ -23,9 +23,9 @@ from typing import Optional
 class CandidateMode:
     """A viable transport mode for a specific travel leg."""
 
-    mode: str           # "flight" | "train" | "bus" | "ferry"
+    mode: str  # "flight" | "train" | "bus" | "ferry"
     is_recommended: bool = False
-    notes: str = ""     # "Eurostar available" | "Border crossing required"
+    notes: str = ""  # "Eurostar available" | "Border crossing required"
 
 
 @dataclass
@@ -41,19 +41,19 @@ class TransportOption:
                   "low" = rough estimate based on distance/route type.
     """
 
-    mode: str                       # "flight" | "train" | "bus" | "ferry"
-    operator: str                   # "TCDD" | "Deutsche Bahn" | "Unknown"
-    source_url: str                 # Deep-link search URL
-    source_domain: str              # "bahn.de" | "rome2rio.com"
-    source_type: str                # "official_operator" | "aggregator" | "estimate_only"
-    confidence: str                 # "high" | "medium" | "low"
-    is_live_data: bool = False      # True only when fetched from a live API
+    mode: str  # "flight" | "train" | "bus" | "ferry"
+    operator: str  # "TCDD" | "Deutsche Bahn" | "Unknown"
+    source_url: str  # Deep-link search URL
+    source_domain: str  # "bahn.de" | "rome2rio.com"
+    source_type: str  # "official_operator" | "aggregator" | "estimate_only"
+    confidence: str  # "high" | "medium" | "low"
+    is_live_data: bool = False  # True only when fetched from a live API
 
-    duration_minutes: Optional[int] = None   # None = unknown
-    price_min: Optional[float] = None        # None = unknown, never invent
+    duration_minutes: Optional[int] = None  # None = unknown
+    price_min: Optional[float] = None  # None = unknown, never invent
     price_max: Optional[float] = None
     currency: Optional[str] = None
-    notes: str = ""                          # "Estimated · Verify with provider"
+    notes: str = ""  # "Estimated · Verify with provider"
     is_recommended: bool = False
 
 
@@ -69,12 +69,12 @@ class CityTransportRoute:
 
     from_place: str
     to_place: str
-    line: str                       # "JR Sagano Line" | "U-Bahn S1"
+    line: str  # "JR Sagano Line" | "U-Bahn S1"
     duration_minutes: int
-    price: Optional[int] = None     # Integer (local currency smallest unit)
+    price: Optional[int] = None  # Integer (local currency smallest unit)
     currency: str = ""
     notes: str = ""
-    source: str = ""                # "JR West" | "MVV Munich"
+    source: str = ""  # "JR West" | "MVV Munich"
 
 
 @dataclass
@@ -87,8 +87,8 @@ class CityTransportFact:
     """
 
     city: str
-    transport_card: Optional[str] = None   # "ICOCA" | "Oyster" | "Navigo"
-    card_info: str = ""                    # One-sentence description
+    transport_card: Optional[str] = None  # "ICOCA" | "Oyster" | "Navigo"
+    card_info: str = ""  # One-sentence description
     key_routes: list[CityTransportRoute] = field(default_factory=list)
     source_url: str = ""
     is_live_data: bool = False

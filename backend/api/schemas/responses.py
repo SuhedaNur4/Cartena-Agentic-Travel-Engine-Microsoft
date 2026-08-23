@@ -35,6 +35,7 @@ class DayDTO(BaseModel):
     meals: MealSuggestionDTO
     budget_estimate: BudgetLevel
     tips: list[str]
+    city: str = ""
 
 
 class ItineraryResponseDTO(BaseModel):
@@ -44,6 +45,7 @@ class ItineraryResponseDTO(BaseModel):
     destination: str
     duration_days: int
     budget: BudgetLevel
+    start_date: str | None = None
     interests: list[Interest]
     notes: str
     model_used: str
@@ -72,10 +74,10 @@ class ItinerarySummaryDTO(BaseModel):
 
 
 class HealthResponseDTO(BaseModel):
-    status: str                         # "healthy" | "degraded" | "offline"
-    llm: str                            # "online" | "offline"
-    embedding: str                      # "online" | "offline"
-    chroma: str                         # "ready" | "not_ready"
+    status: str  # "healthy" | "degraded" | "offline"
+    llm: str  # "online" | "offline"
+    embedding: str  # "online" | "offline"
+    chroma: str  # "ready" | "not_ready"
     kb_document_count: int
     llm_model: str
     embedding_model: str

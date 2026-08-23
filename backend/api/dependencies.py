@@ -10,9 +10,10 @@ from backend.application.use_cases.get_itinerary import GetItineraryUseCase
 from backend.application.use_cases.list_itineraries import ListItinerariesUseCase
 from backend.application.use_cases.list_destinations import ListDestinationsUseCase
 from backend.application.use_cases.update_day import UpdateDayUseCase
-from backend.application.use_cases.regenerate_day import RegenerateDayUseCase
 from backend.application.use_cases.toggle_favorite import ToggleFavoriteUseCase
+from backend.application.use_cases.mark_completed import MarkCompletedUseCase
 from backend.application.use_cases.resume_workflow import ResumeWorkflowUseCase
+from backend.application.use_cases.delete_itinerary import DeleteItineraryUseCase
 from backend.core.container import Container
 
 
@@ -44,12 +45,13 @@ def get_update_day_use_case(request: Request) -> UpdateDayUseCase:
     return _get_container(request).update_day
 
 
-def get_regenerate_day_use_case(request: Request) -> RegenerateDayUseCase:
-    return _get_container(request).regenerate_day
-
-
 def get_toggle_favorite_use_case(request: Request) -> ToggleFavoriteUseCase:
     return _get_container(request).toggle_favorite
+
+
+def get_mark_completed_use_case(request: Request) -> MarkCompletedUseCase:
+    return _get_container(request).mark_completed
+
 
 def get_resume_workflow_use_case(request: Request) -> ResumeWorkflowUseCase:
     return _get_container(request).resume_workflow
@@ -57,3 +59,7 @@ def get_resume_workflow_use_case(request: Request) -> ResumeWorkflowUseCase:
 
 def get_destination_resolver(request: Request):
     return _get_container(request).registry_resolver
+
+
+def get_delete_itinerary_use_case(request: Request) -> DeleteItineraryUseCase:
+    return _get_container(request).delete_itinerary

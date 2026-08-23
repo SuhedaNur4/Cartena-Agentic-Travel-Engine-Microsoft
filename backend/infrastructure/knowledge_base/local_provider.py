@@ -1,6 +1,7 @@
 """
 Local Knowledge Provider using ChromaDB.
 """
+
 import logging
 
 from backend.application.ports.embedding_port import IEmbeddingClient
@@ -19,14 +20,16 @@ class LocalKnowledgeProvider(IDestinationKnowledgeProvider):
         self.embedding_client = embedding_client
         self.vector_store = vector_store
 
-    async def get_destination_context(self, destination: ResolvedDestination, query_text: str) -> list[KnowledgeDocument]:
+    async def get_destination_context(
+        self, destination: ResolvedDestination, query_text: str
+    ) -> list[KnowledgeDocument]:
         query_vector = await self.embedding_client.embed(query_text)
         city_key = normalize_city(destination.canonical_name)
 
         raw_chunks = await self.vector_store.retrieve(
             query_vector=query_vector,
             city=city_key,
-            top_k=5,
+            top_k=3,
         )
 
         unique_contents = list(
@@ -38,12 +41,14 @@ class LocalKnowledgeProvider(IDestinationKnowledgeProvider):
 
         docs = []
         for content in unique_contents:
-            docs.append(KnowledgeDocument(
-                source="local",
-                title=destination.canonical_name,
-                content=content,
-                destination=destination.canonical_name,
-                metadata={"provider": "local"}
-            ))
+            docs.append(
+                KnowledgeDocument(
+                    source="local",
+                    title=destination.canonical_name,
+                    content=content,
+                    destination=destination.canonical_name,
+                    metadata={"provider": "local"},
+                )
+            )
 
         return docs

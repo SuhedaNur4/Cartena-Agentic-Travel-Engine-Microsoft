@@ -18,17 +18,31 @@ logger = logging.getLogger(__name__)
 
 # ── Weather code → human-readable description ──────────────────────────────────
 _WMO_CODES: dict[int, str] = {
-    0: "Clear sky", 1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast",
-    45: "Foggy", 48: "Icy fog",
-    51: "Light drizzle", 53: "Moderate drizzle", 55: "Dense drizzle",
-    61: "Slight rain", 63: "Moderate rain", 65: "Heavy rain",
-    71: "Slight snow", 73: "Moderate snow", 75: "Heavy snow",
-    80: "Slight showers", 81: "Moderate showers", 82: "Violent showers",
-    95: "Thunderstorm", 96: "Thunderstorm with hail", 99: "Heavy thunderstorm with hail",
+    0: "Clear sky",
+    1: "Mainly clear",
+    2: "Partly cloudy",
+    3: "Overcast",
+    45: "Foggy",
+    48: "Icy fog",
+    51: "Light drizzle",
+    53: "Moderate drizzle",
+    55: "Dense drizzle",
+    61: "Slight rain",
+    63: "Moderate rain",
+    65: "Heavy rain",
+    71: "Slight snow",
+    73: "Moderate snow",
+    75: "Heavy snow",
+    80: "Slight showers",
+    81: "Moderate showers",
+    82: "Violent showers",
+    95: "Thunderstorm",
+    96: "Thunderstorm with hail",
+    99: "Heavy thunderstorm with hail",
 }
 
 _GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search"
-_FORECAST_URL  = "https://api.open-meteo.com/v1/forecast"
+_FORECAST_URL = "https://api.open-meteo.com/v1/forecast"
 
 _TIMEOUT = 8.0  # seconds — fail fast rather than block the pipeline
 
@@ -99,7 +113,7 @@ class WeatherAdapter(IOnlineAdapter):
                 weather_desc = _WMO_CODES.get(int(f.get("weathercode") or 0), "Unknown")
                 max_temp = f.get("temperature_2m_max")
                 min_temp = f.get("temperature_2m_min")
-                rain_mm  = f.get("precipitation_sum") or 0
+                rain_mm = f.get("precipitation_sum") or 0
                 rain_note = f" Rain: {rain_mm}mm." if rain_mm and rain_mm > 1 else ""
                 lines.append(
                     f"Day {i + 1} ({date_str}): "
@@ -120,7 +134,12 @@ class WeatherAdapter(IOnlineAdapter):
         async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
             resp = await client.get(
                 _GEOCODING_URL,
-                params={"name": destination, "count": 1, "language": "en", "format": "json"},
+                params={
+                    "name": destination,
+                    "count": 1,
+                    "language": "en",
+                    "format": "json",
+                },
             )
             resp.raise_for_status()
             data = resp.json()
@@ -130,7 +149,7 @@ class WeatherAdapter(IOnlineAdapter):
             raise ValueError(f"No geocoding result for '{destination}'")
 
         r = results[0]
-        name    = r.get("name", destination)
+        name = r.get("name", destination)
         country = r.get("country", "")
         display = f"{name}, {country}" if country else name
         return float(r["latitude"]), float(r["longitude"]), display
@@ -140,7 +159,7 @@ class WeatherAdapter(IOnlineAdapter):
     ) -> list[dict]:
         """Fetch daily forecast from Open-Meteo forecast API."""
         params = {
-            "latitude":  lat,
+            "latitude": lat,
             "longitude": lon,
             "daily": [
                 "weathercode",
@@ -148,7 +167,7 @@ class WeatherAdapter(IOnlineAdapter):
                 "temperature_2m_min",
                 "precipitation_sum",
             ],
-            "timezone":     "auto",
+            "timezone": "auto",
             "forecast_days": 16,
         }
         async with httpx.AsyncClient(timeout=_TIMEOUT) as client:
@@ -156,24 +175,30 @@ class WeatherAdapter(IOnlineAdapter):
             resp.raise_for_status()
             data = resp.json()
 
-        daily     = data.get("daily", {})
-        dates     = daily.get("time", [])
-        codes     = daily.get("weathercode", [])
+        daily = data.get("daily", {})
+        dates = daily.get("time", [])
+        codes = daily.get("weathercode", [])
         max_temps = daily.get("temperature_2m_max", [])
         min_temps = daily.get("temperature_2m_min", [])
-        precip    = daily.get("precipitation_sum", [])
+        precip = daily.get("precipitation_sum", [])
 
         start_str = start_date.isoformat()
         forecasts = []
         for i, d in enumerate(dates):
             if d >= start_str:
-                forecasts.append({
-                    "date":               d,
-                    "weathercode":        codes[i]     if i < len(codes)     else 0,
-                    "temperature_2m_max": max_temps[i] if i < len(max_temps) else None,
-                    "temperature_2m_min": min_temps[i] if i < len(min_temps) else None,
-                    "precipitation_sum":  precip[i]    if i < len(precip)    else 0,
-                })
+                forecasts.append(
+                    {
+                        "date": d,
+                        "weathercode": codes[i] if i < len(codes) else 0,
+                        "temperature_2m_max": (
+                            max_temps[i] if i < len(max_temps) else None
+                        ),
+                        "temperature_2m_min": (
+                            min_temps[i] if i < len(min_temps) else None
+                        ),
+                        "precipitation_sum": precip[i] if i < len(precip) else 0,
+                    }
+                )
 
         return forecasts
 

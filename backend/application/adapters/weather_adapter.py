@@ -10,6 +10,7 @@ import logging
 
 logger = logging.getLogger(__name__)
 
+
 @dataclass
 class WeatherDayContext:
     day_offset: int
@@ -20,21 +21,30 @@ class WeatherDayContext:
     precipitation_mm: float
     weather_code: int
     is_forecast: bool
-    
+
     @property
     def weather_description(self) -> str:
         # WMO Weather interpretation codes
         codes = {
             0: "Clear sky",
-            1: "Mainly clear", 2: "Partly cloudy", 3: "Overcast",
-            45: "Fog", 48: "Depositing rime fog",
-            51: "Light drizzle", 53: "Moderate drizzle", 55: "Dense drizzle",
-            61: "Slight rain", 63: "Moderate rain", 65: "Heavy rain",
-            71: "Slight snow fall", 73: "Moderate snow fall", 75: "Heavy snow fall",
-            95: "Thunderstorm"
+            1: "Mainly clear",
+            2: "Partly cloudy",
+            3: "Overcast",
+            45: "Fog",
+            48: "Depositing rime fog",
+            51: "Light drizzle",
+            53: "Moderate drizzle",
+            55: "Dense drizzle",
+            61: "Slight rain",
+            63: "Moderate rain",
+            65: "Heavy rain",
+            71: "Slight snow fall",
+            73: "Moderate snow fall",
+            75: "Heavy snow fall",
+            95: "Thunderstorm",
         }
         return codes.get(self.weather_code, "Unknown")
-        
+
     @property
     def recommendation(self) -> str:
         if self.precipitation_mm > 5.0 or self.weather_code in [65, 75, 95]:
@@ -48,27 +58,21 @@ class WeatherDayContext:
         return "Ideal weather for outdoor sightseeing."
 
     def to_prompt_string(self) -> str:
-        lines = [
-            f"Day {self.day_offset + 1} ({self.date}):",
-            f"  Temperature: {self.temperature_min}°C - {self.temperature_max}°C",
-            f"  Weather: {self.weather_description}",
-            f"  Expected precipitation: {self.precipitation_mm} mm"
-        ]
-        if self.precipitation_probability is not None:
-            lines.append(f"  Precipitation probability: {self.precipitation_probability}%")
-        lines.append(f"  Recommendation: {self.recommendation}")
-        lines.append(f"  Data source: {'Real-time Forecast' if self.is_forecast else 'Historical Averages (Climatology fallback)'}")
-        return "\n".join(lines)
+        rain_info = (
+            f", {self.precipitation_mm}mm rain" if self.precipitation_mm > 0 else ""
+        )
+        return f"Day {self.day_offset + 1} ({self.date}): {self.temperature_min}-{self.temperature_max}°C, {self.weather_description}{rain_info}. Rec: {self.recommendation}"
 
 
 from backend.application.ports.online_adapter_port import IOnlineAdapter
 
+
 class WeatherAdapter(IOnlineAdapter):
     """Fetches weather data from Open-Meteo."""
-    
+
     def __init__(self):
         self._client = httpx.AsyncClient(timeout=10.0)
-        
+
     @property
     def name(self) -> str:
         return "weather"
@@ -83,10 +87,10 @@ class WeatherAdapter(IOnlineAdapter):
         lon = context.get("lon")
         start_date_str = context.get("start_date")
         duration_days = context.get("duration_days")
-        
+
         if not lat or not lon or not start_date_str or not duration_days:
             return []
-            
+
         # Parse start_date from string
         try:
             if isinstance(start_date_str, date):
@@ -95,51 +99,59 @@ class WeatherAdapter(IOnlineAdapter):
                 start_date = datetime.strptime(start_date_str, "%Y-%m-%d").date()
         except Exception:
             return []
-            
-        weather_text = await self.get_weather_context(lat, lon, start_date, duration_days)
+
+        weather_text = await self.get_weather_context(
+            lat, lon, start_date, duration_days
+        )
         if weather_text:
             return [weather_text]
         return []
 
-    async def get_weather_context(self, lat: float, lon: float, start_date: date, duration_days: int) -> str:
+    async def get_weather_context(
+        self, lat: float, lon: float, start_date: date, duration_days: int
+    ) -> str:
         """
-        Gets weather context. Tries to use forecast if within horizon, 
+        Gets weather context. Tries to use forecast if within horizon,
         otherwise falls back to historical data from previous years.
         """
         contexts = []
         today = datetime.utcnow().date()
-        
+
         for i in range(duration_days):
             target_date = start_date + timedelta(days=i)
             days_ahead = (target_date - today).days
-            
+
             try:
                 # Open-Meteo allows forecast up to 16 days
                 if 0 <= days_ahead <= 15:
                     ctx = await self._fetch_forecast(lat, lon, target_date, i)
                 else:
                     ctx = await self._fetch_historical(lat, lon, target_date, i)
-                    
+
                 if ctx:
                     contexts.append(ctx.to_prompt_string())
             except Exception as e:
-                logger.warning(f"Weather fetch failed for day {i+1} ({target_date}): {e}")
-                
+                logger.warning(
+                    f"Weather fetch failed for day {i+1} ({target_date}): {e}"
+                )
+
         if not contexts:
             return ""
-            
+
         return "### Weather Context\n" + "\n\n".join(contexts)
-        
-    async def _fetch_forecast(self, lat: float, lon: float, target_date: date, day_offset: int) -> WeatherDayContext | None:
+
+    async def _fetch_forecast(
+        self, lat: float, lon: float, target_date: date, day_offset: int
+    ) -> WeatherDayContext | None:
         url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,weathercode&timezone=auto&start_date={target_date}&end_date={target_date}"
         res = await self._client.get(url)
         res.raise_for_status()
         data = res.json()
-        
+
         daily = data.get("daily", {})
         if not daily or not daily.get("time"):
             return None
-            
+
         return WeatherDayContext(
             day_offset=day_offset,
             date=target_date,
@@ -148,28 +160,30 @@ class WeatherAdapter(IOnlineAdapter):
             precipitation_probability=daily["precipitation_probability_max"][0],
             precipitation_mm=daily["precipitation_sum"][0],
             weather_code=daily["weathercode"][0],
-            is_forecast=True
+            is_forecast=True,
         )
 
-    async def _fetch_historical(self, lat: float, lon: float, target_date: date, day_offset: int) -> WeatherDayContext | None:
+    async def _fetch_historical(
+        self, lat: float, lon: float, target_date: date, day_offset: int
+    ) -> WeatherDayContext | None:
         # Fallback to exactly 1 year ago
         historical_date = target_date.replace(year=target_date.year - 1)
         url = f"https://archive-api.open-meteo.com/v1/archive?latitude={lat}&longitude={lon}&start_date={historical_date}&end_date={historical_date}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,weathercode&timezone=auto"
         res = await self._client.get(url)
         res.raise_for_status()
         data = res.json()
-        
+
         daily = data.get("daily", {})
         if not daily or not daily.get("time"):
             return None
-            
+
         return WeatherDayContext(
             day_offset=day_offset,
             date=target_date,
             temperature_max=daily["temperature_2m_max"][0],
             temperature_min=daily["temperature_2m_min"][0],
-            precipitation_probability=None, # Historical doesn't have probability
+            precipitation_probability=None,  # Historical doesn't have probability
             precipitation_mm=daily["precipitation_sum"][0],
             weather_code=daily["weathercode"][0],
-            is_forecast=False
+            is_forecast=False,
         )

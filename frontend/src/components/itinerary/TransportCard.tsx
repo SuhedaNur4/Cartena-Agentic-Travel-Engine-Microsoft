@@ -1,4 +1,3 @@
-import React from 'react'
 import type { TravelLeg } from '../../types/itinerary'
 
 interface TransportCardProps {
@@ -62,14 +61,14 @@ export function TransportCard({ leg }: TransportCardProps) {
         }}>
           {icon}
         </div>
-        
+
         <div style={{ flex: 1 }}>
           <div style={{ fontSize: 'var(--text-xs)', textTransform: 'uppercase', letterSpacing: '0.05em', color: 'var(--color-text-muted)', fontWeight: 600, marginBottom: '2px' }}>
             Travel Transition
           </div>
           <div style={{ fontWeight: 600, color: 'var(--color-text)', display: 'flex', alignItems: 'center', gap: '8px' }}>
-            {leg.from_destination} 
-            <span style={{ color: 'var(--color-text-muted)' }}>→</span> 
+            {leg.from_destination}
+            <span style={{ color: 'var(--color-text-muted)' }}>→</span>
             {leg.to_destination}
           </div>
           <div style={{ fontSize: 'var(--text-sm)', color: 'var(--color-text-secondary)', marginTop: '2px' }}>

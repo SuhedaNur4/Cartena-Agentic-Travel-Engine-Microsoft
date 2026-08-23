@@ -23,7 +23,7 @@ class KnowledgeChunk:
 
     id: str
     city: str
-    category: str           # landmarks | cuisine | budget | culture | safety
+    category: str  # landmarks | cuisine | budget | culture | safety
     content: str
     tags: tuple[str, ...] = field(default_factory=tuple)
     budget_tiers: tuple[str, ...] = field(default_factory=tuple)
@@ -52,14 +52,22 @@ class KnowledgeChunk:
         return metadata
 
     @classmethod
-    def from_chroma_metadata(cls, id_: str, content: str, metadata: dict) -> KnowledgeChunk:
+    def from_chroma_metadata(
+        cls, id_: str, content: str, metadata: dict
+    ) -> KnowledgeChunk:
         return cls(
             id=id_,
             city=metadata.get("city", ""),
             category=metadata.get("category", ""),
             content=content,
-            tags=tuple(t.strip() for t in metadata.get("tags", "").split(",") if t.strip()),
-            budget_tiers=tuple(t.strip() for t in metadata.get("budget_tiers", "").split(",") if t.strip()),
+            tags=tuple(
+                t.strip() for t in metadata.get("tags", "").split(",") if t.strip()
+            ),
+            budget_tiers=tuple(
+                t.strip()
+                for t in metadata.get("budget_tiers", "").split(",")
+                if t.strip()
+            ),
             lat=metadata.get("lat"),
             lon=metadata.get("lon"),
         )

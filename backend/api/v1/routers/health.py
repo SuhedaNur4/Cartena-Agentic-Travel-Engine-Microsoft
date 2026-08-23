@@ -23,6 +23,7 @@ async def health_check(request: Request) -> HealthResponseDTO:
 
     # Run health checks concurrently
     import asyncio
+
     llm_ok, emb_ok, chroma_ok = await asyncio.gather(
         container.llm_client.health_check(),
         container.embedding_client.health_check(),

@@ -1,23 +1,37 @@
-import { useCallback, useRef } from 'react'
+import { useCallback } from 'react'
 import { streamGenerate } from '../services/api'
 import { useItineraryStore } from '../store/itineraryStore'
 import type { TripRequest } from '../types/itinerary'
 
+/**
+ * Module-level AbortController.
+ *
+ * WHY: useGenerateItinerary() is called independently in PlannerPage (for
+ * `generate`) and in ItineraryGenerationPage (for `cancel` / status reads).
+ * Each hook call creates a new React component instance, so a useRef would
+ * be scoped to that instance — the page that holds the Cancel button never
+ * sees the controller created on the page that called generate().
+ *
+ * A module-level variable is shared across all instances of this hook within
+ * the same JS module lifetime.  It is NOT reactive (no re-render on change),
+ * which is intentional — the controller is an imperative handle, not state.
+ */
+let _activeController: AbortController | null = null
+
 export function useGenerateItinerary() {
-  const abortRef = useRef<AbortController | null>(null)
   const store = useItineraryStore()
 
   const generate = useCallback(async (request: TripRequest) => {
-    
-    abortRef.current?.abort()
-    abortRef.current = new AbortController()
+    // Abort any in-flight request before starting a new one
+    _activeController?.abort()
+    _activeController = new AbortController()
 
     store.startGeneration()
 
     try {
       let finalId: string | null = null
 
-      for await (const event of streamGenerate(request, abortRef.current.signal)) {
+      for await (const event of streamGenerate(request, _activeController.signal)) {
         if (event.type === 'stage') {
           store.setStage(event.name)
         } else if (event.type === 'context') {
@@ -48,15 +62,18 @@ export function useGenerateItinerary() {
               msg = parsed.violations.map((v: any) => `${v.message} ${v.suggestion || ''}`).join('\n')
             }
           }
-        } catch(e) {}
-        
+        } catch (e) { }
+
         store.setError(msg)
       }
+      // AbortError is intentional cancel — silently reset state
     }
   }, [store])
 
   const cancel = useCallback(() => {
-    abortRef.current?.abort()
+    // Abort the shared module-level controller — works from any route
+    _activeController?.abort()
+    _activeController = null
     store.resetGeneration()
   }, [store])
 

@@ -22,9 +22,15 @@ export async function* streamGenerate(
   })
 
   if (!res.ok) {
-    const err = await res.json().catch(() => ({ detail: 'Unknown error' }))
-    const msg = typeof err.detail === 'object' ? JSON.stringify(err.detail) : (err.detail || `Generation failed: ${res.status}`)
-    throw new Error(msg)
+    let errMsg = `Generation failed: ${res.status}`;
+    try {
+      const err = await res.json();
+      errMsg = typeof err.detail === 'object' ? JSON.stringify(err.detail) : (err.detail || errMsg);
+    } catch {
+      const text = await res.text().catch(() => '');
+      errMsg = text ? `Error ${res.status}: ${text}` : `Unknown error ${res.status}`;
+    }
+    throw new Error(errMsg);
   }
 
   const reader = res.body?.getReader()

@@ -34,11 +34,12 @@ class LocalEmbeddingAdapter(IEmbeddingClient):
 
             logger.info("Loading sentence-transformers model: %s", self._model_name)
             loop = asyncio.get_event_loop()
-            
+
             def _load():
                 from sentence_transformers import SentenceTransformer
+
                 return SentenceTransformer(self._model_name)
-                
+
             self._model = await loop.run_in_executor(None, _load)
             logger.info("Sentence-transformers model loaded.")
             return self._model

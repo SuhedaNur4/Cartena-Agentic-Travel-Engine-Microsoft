@@ -11,7 +11,11 @@ from backend.application.services.geocoding_service import GeocodingService
 
 
 class DestinationResolver:
-    def __init__(self, registry_repo: IDestinationRegistryRepository, geocoding_service: GeocodingService | None = None):
+    def __init__(
+        self,
+        registry_repo: IDestinationRegistryRepository,
+        geocoding_service: GeocodingService | None = None,
+    ):
         self._registry_repo = registry_repo
         self._geocoding_service = geocoding_service or GeocodingService()
 
@@ -22,7 +26,7 @@ class DestinationResolver:
         """
         name = destination_name.strip()
         result = await self._registry_repo.get_destination(name)
-        
+
         if not result and self._geocoding_service:
             geo = await self._geocoding_service.search(name)
             if geo:
@@ -33,7 +37,7 @@ class DestinationResolver:
                     lat=geo.latitude,
                     lon=geo.longitude,
                     population=0,
-                    timezone=None
+                    timezone=None,
                 )
-                
+
         return result

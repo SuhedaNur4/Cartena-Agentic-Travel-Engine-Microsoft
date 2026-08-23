@@ -39,7 +39,10 @@ def haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     phi1, phi2 = math.radians(lat1), math.radians(lat2)
     dphi = math.radians(lat2 - lat1)
     dlambda = math.radians(lon2 - lon1)
-    a = math.sin(dphi / 2) ** 2 + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
+    a = (
+        math.sin(dphi / 2) ** 2
+        + math.cos(phi1) * math.cos(phi2) * math.sin(dlambda / 2) ** 2
+    )
     return 2 * _EARTH_RADIUS_KM * math.asin(math.sqrt(a))
 
 
@@ -76,7 +79,9 @@ class RouteLegBuilder:
             Ordered list of TravelLeg objects. Always deterministic.
         """
         if not destinations:
-            logger.warning("RouteLegBuilder: no destinations provided — returning empty legs")
+            logger.warning(
+                "RouteLegBuilder: no destinations provided — returning empty legs"
+            )
             return []
 
         # Resolve countries for each stop
@@ -89,7 +94,9 @@ class RouteLegBuilder:
 
         # Determine return city and country
         return_city = getattr(context, "return_city", None) or context.origin_city
-        return_country = getattr(context, "return_country", None) or context.origin_country
+        return_country = (
+            getattr(context, "return_country", None) or context.origin_country
+        )
         if not return_city:
             return_city = context.origin_city
             return_country = context.origin_country

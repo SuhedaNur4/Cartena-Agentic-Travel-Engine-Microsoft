@@ -12,7 +12,9 @@ class IDestinationRegistryRepository(Protocol):
     async def get_destination(self, name: str) -> DestinationContext | None:
         """Fetch destination context by name (case-insensitive)."""
         ...
-        
-    async def search_destinations(self, query: str, limit: int = 10) -> list[DestinationContext]:
+
+    async def search_destinations(
+        self, query: str, limit: int = 10
+    ) -> list[DestinationContext]:
         """Search for destinations (for autocomplete features)."""
         ...

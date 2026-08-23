@@ -19,12 +19,14 @@ if world_data_path.exists():
     with world_data_path.open(encoding="utf-8") as f:
         world_data = json.load(f)
 
+
 @router.get("/countries", response_model=dict[str, list[dict[str, Any]]])
 async def get_countries() -> dict[str, list[dict[str, Any]]]:
     """
     Returns the list of all countries with their major cities.
     """
     return world_data
+
 
 @router.get("/countries/{code}/cities", response_model=list[str])
 async def get_country_cities(code: str) -> list[str]:

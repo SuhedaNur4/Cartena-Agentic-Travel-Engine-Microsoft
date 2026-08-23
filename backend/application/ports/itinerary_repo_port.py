@@ -45,6 +45,11 @@ class IItineraryRepository(ABC):
         ...  # pragma: no cover
 
     @abstractmethod
+    async def purge_deleted_itineraries(self) -> int:
+        """Physical deletion of items soft-deleted more than 30 days ago. Returns number of rows deleted."""
+        ...  # pragma: no cover
+
+    @abstractmethod
     async def get_destinations(self) -> list[dict]:
         """
         Return a list of unique destinations and their plan counts.
@@ -58,6 +63,11 @@ class IItineraryRepository(ABC):
         ...  # pragma: no cover
 
     @abstractmethod
-    async def update_day(self, itinerary_id: str, day: 'Day') -> bool:
+    async def mark_completed(self, itinerary_id: str, is_completed: bool) -> bool:
+        """Sets the is_completed_trip flag for an itinerary."""
+        ...  # pragma: no cover
+
+    @abstractmethod
+    async def update_day(self, itinerary_id: str, day: "Day") -> bool:
         """Update a specific day's JSON within an itinerary."""
         ...  # pragma: no cover

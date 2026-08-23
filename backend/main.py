@@ -18,7 +18,14 @@ from fastapi import FastAPI, Request, APIRouter
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from backend.api.v1.routers import generate, health, itineraries, destinations, world, travel_memory
+from backend.api.v1.routers import (
+    generate,
+    health,
+    itineraries,
+    destinations,
+    world,
+    travel_memory,
+)
 from backend.core.config import settings
 from backend.core.container import build as build_container
 from backend.core.exceptions import CartenaError
@@ -63,6 +70,11 @@ async def lifespan(app: FastAPI):
     else:
         logger.info("Knowledge base ready. %d chunks re-indexed.", ingested)
 
+    # Purge soft-deleted itineraries
+    deleted_count = await container.itinerary_repo.purge_deleted_itineraries()
+    if deleted_count > 0:
+        logger.info("Purged %d soft-deleted itineraries.", deleted_count)
+
     logger.info(
         "Cartena is ready. LLM: %s | Embedding: %s",
         container.llm_client.model_name,
@@ -104,12 +116,12 @@ def create_app() -> FastAPI:
 
     # ── Routers ───────────────────────────────────────────────────────────────
     prefix = "/api/v1"
-    app.include_router(health.router,           prefix=prefix, tags=["System"])
-    app.include_router(generate.router,         prefix=prefix, tags=["Itinerary"])
-    app.include_router(itineraries.router,      prefix=prefix, tags=["Itinerary"])
-    app.include_router(destinations.router,     prefix=prefix, tags=["Destinations"])
-    app.include_router(travel_memory.router,    prefix=prefix, tags=["TravelMemory"])
-    app.include_router(world.router,            prefix=prefix + "/world", tags=["World"])
+    app.include_router(health.router, prefix=prefix, tags=["System"])
+    app.include_router(generate.router, prefix=prefix, tags=["Itinerary"])
+    app.include_router(itineraries.router, prefix=prefix, tags=["Itinerary"])
+    app.include_router(destinations.router, prefix=prefix, tags=["Destinations"])
+    app.include_router(travel_memory.router, prefix=prefix, tags=["TravelMemory"])
+    app.include_router(world.router, prefix=prefix + "/world", tags=["World"])
 
     return app
 
@@ -119,6 +131,7 @@ app = create_app()
 
 if __name__ == "__main__":
     import uvicorn
+
     uvicorn.run(
         "backend.main:app",
         host=settings.api_host,

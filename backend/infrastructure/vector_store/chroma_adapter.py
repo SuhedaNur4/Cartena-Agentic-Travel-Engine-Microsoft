@@ -107,7 +107,7 @@ class ChromaAdapter(IVectorStore):
                 docs = result["documents"][0] if result["documents"] else []
                 metas = result["metadatas"][0] if result["metadatas"] else []
                 dists = result["distances"][0] if result["distances"] else []
-                
+
                 pairs = []
                 for chunk_id, doc, meta, dist in zip(ids, docs, metas, dists):
                     score = round(1.0 - dist, 4)

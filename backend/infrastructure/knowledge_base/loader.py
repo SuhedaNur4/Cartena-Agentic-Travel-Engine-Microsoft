@@ -51,7 +51,7 @@ def load(kb_path: str) -> list[KnowledgeChunk]:
         city = entry.get("city", "unknown").lower().replace(" ", "_")
         category = entry.get("category", "general")
         content = entry.get("content", "")
-        
+
         # Ingestion idempotency: use content hash instead of counter
         content_hash = hashlib.md5(content.encode("utf-8")).hexdigest()[:12]
 

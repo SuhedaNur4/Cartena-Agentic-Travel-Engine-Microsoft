@@ -65,6 +65,7 @@ export function useRegenerateDay(): UseRegenerateDayResult {
         setIsRegenerating(false)
       }
     } finally {
+      setIsRegenerating(false)
       abortControllerRef.current = null
     }
   }

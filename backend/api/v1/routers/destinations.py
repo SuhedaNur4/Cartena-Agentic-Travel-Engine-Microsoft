@@ -7,6 +7,7 @@ router = APIRouter(
     tags=["Destinations"],
 )
 
+
 @router.get("/")
 async def list_destinations(
     use_case: ListDestinationsUseCase = Depends(get_list_destinations_use_case),

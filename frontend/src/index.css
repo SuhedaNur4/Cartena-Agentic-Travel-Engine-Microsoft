@@ -338,6 +338,7 @@ a:hover { color: var(--color-brand); }
 .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
 
 .no-print { display: block; }
+.print-only { display: none; }
 @media print {
   body {
     background: white !important;
@@ -345,6 +346,9 @@ a:hover { color: var(--color-brand); }
   }
   .no-print, button, nav, .interactive-controls, .decorative-ui {
     display: none !important;
+  }
+  .print-only {
+    display: block !important;
   }
   .container {
     max-width: 100% !important;
@@ -363,6 +367,7 @@ a:hover { color: var(--color-brand); }
     display: none !important;
   }
   @page {
+    size: A4 portrait;
     margin: 2cm;
   }
 }

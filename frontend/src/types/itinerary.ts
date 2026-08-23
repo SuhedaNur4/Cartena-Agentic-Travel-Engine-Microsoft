@@ -1,6 +1,6 @@
 
 
-export type BudgetLevel = 'low' | 'medium' | 'high' | 'luxury'
+export type BudgetLevel = 'backpacker' | 'low' | 'medium' | 'high' | 'luxury' | 'ultra_luxury'
 export type Interest =
   | 'culture'
   | 'food'
@@ -9,6 +9,9 @@ export type Interest =
   | 'shopping'
   | 'nature'
   | 'nightlife'
+  | 'history'
+  | 'architecture'
+  | 'art'
 
 export interface TravelLeg {
   from_destination: string
@@ -42,6 +45,8 @@ export interface TripRequest {
   destinations?: string[]
   trip_context?: TripContext
   use_travel_history?: boolean
+  allocation_mode?: string
+  allocations?: Record<string, number>
 }
 
 export interface ActivityBlock {
@@ -83,16 +88,18 @@ export interface Itinerary {
   destination: string
   duration_days: number
   budget: BudgetLevel
+  start_date?: string
   interests: Interest[]
   notes: string
   model_used: string
   created_at: string
+  is_complete: boolean
+  kb_miss: boolean
+  is_favorite: boolean
+  is_completed_trip: boolean
+  travel_legs?: TravelLeg[]
   days: Day[]
   day_count: number
-  is_complete: boolean
-  kb_miss?: boolean   
-  is_favorite: boolean
-  travel_legs?: TravelLeg[]
 }
 
 export interface ItinerarySummary {
@@ -104,6 +111,7 @@ export interface ItinerarySummary {
   created_at: string
   day_count: number
   is_favorite: boolean
+  is_completed_trip: boolean
 }
 
 export interface HealthStatus {

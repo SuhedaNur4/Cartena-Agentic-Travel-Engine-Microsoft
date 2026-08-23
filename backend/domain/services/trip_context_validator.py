@@ -36,7 +36,9 @@ class TripContextValidator:
         return cls._airports
 
     @classmethod
-    async def validate(cls, context: TripContext, destinations: tuple[str, ...], resolver: Any = None) -> TripContextValidationResult:
+    async def validate(
+        cls, context: TripContext, destinations: tuple[str, ...], resolver: Any = None
+    ) -> TripContextValidationResult:
         violations: list[TripContextViolation] = []
         airports = cls._load_airports()
 
@@ -50,7 +52,7 @@ class TripContextValidator:
                             code="UNRESOLVABLE_DESTINATION",
                             message=f"Could not locate destination '{dest}' on the map. Please check your spelling or use a more recognizable city name.",
                             suggestion=f"Try removing {dest} or replacing it with a nearby larger city.",
-                            is_hard_block=True
+                            is_hard_block=True,
                         )
                     )
 
@@ -60,7 +62,7 @@ class TripContextValidator:
                 violations.append(
                     TripContextViolation(
                         code="DATE_INCONSISTENCY",
-                        message=f"Return date {context.return_date} cannot be before departure date {context.departure_date}."
+                        message=f"Return date {context.return_date} cannot be before departure date {context.departure_date}.",
                     )
                 )
 
@@ -68,18 +70,29 @@ class TripContextValidator:
         if context.return_airport and context.return_airport in airports:
             airport_data = airports[context.return_airport]
             final_dest = destinations[-1]
-            
+
             # If final destination is different from the return airport's city
-            if final_dest.lower() != airport_data["city"].lower() and context.return_city and context.return_city.lower() != final_dest.lower():
+            if (
+                final_dest.lower() != airport_data["city"].lower()
+                and context.return_city
+                and context.return_city.lower() != final_dest.lower()
+            ):
                 # Check if there is an explicit return leg
-                has_return_leg = any(leg.to_destination.lower() == airport_data["city"].lower() or (context.return_city and leg.to_destination.lower() == context.return_city.lower()) for leg in context.travel_legs)
+                has_return_leg = any(
+                    leg.to_destination.lower() == airport_data["city"].lower()
+                    or (
+                        context.return_city
+                        and leg.to_destination.lower() == context.return_city.lower()
+                    )
+                    for leg in context.travel_legs
+                )
                 if not has_return_leg:
                     violations.append(
                         TripContextViolation(
                             code="RETURN_LEG_MISSING",
                             message=f"Your final destination is {final_dest}, but your return airport is {context.return_airport} ({airport_data['city']}, {airport_data['country']}).",
                             suggestion=f"Add a travel leg to {airport_data['city']} or change your return airport.",
-                            is_hard_block=True
+                            is_hard_block=True,
                         )
                     )
 
@@ -90,28 +103,49 @@ class TripContextValidator:
             if leg.is_international and leg.transport_mode == TransportMode.TRAIN:
                 # We can add a simple heuristics table for known impossible train routes
                 # E.g., Japan is an island. You cannot take a train out of Japan.
-                island_countries = {"Japan", "United Kingdom", "Australia", "New Zealand", "Iceland", "Philippines"}
-                if leg.from_country in island_countries or leg.to_country in island_countries:
+                island_countries = {
+                    "Japan",
+                    "United Kingdom",
+                    "Australia",
+                    "New Zealand",
+                    "Iceland",
+                    "Philippines",
+                }
+                if (
+                    leg.from_country in island_countries
+                    or leg.to_country in island_countries
+                ):
                     # Exception: UK to France (Eurostar)
-                    if not ((leg.from_country == "United Kingdom" and leg.to_country == "France") or (leg.from_country == "France" and leg.to_country == "United Kingdom")):
+                    if not (
+                        (
+                            leg.from_country == "United Kingdom"
+                            and leg.to_country == "France"
+                        )
+                        or (
+                            leg.from_country == "France"
+                            and leg.to_country == "United Kingdom"
+                        )
+                    ):
                         violations.append(
                             TripContextViolation(
                                 code="INTL_TRAIN_LEG",
                                 message=f"Train travel is not geographically possible between {leg.from_country} and {leg.to_country}.",
                                 suggestion="Change the transport mode to Flight.",
-                                is_hard_block=True
+                                is_hard_block=True,
                             )
                         )
-                
+
                 # Broadly separate continents (e.g. Turkey <-> Japan)
                 # A very basic rule for PoC: if it's Turkey to Japan, block train.
-                if (leg.from_country == "Japan" and leg.to_country == "Turkey") or (leg.from_country == "Turkey" and leg.to_country == "Japan"):
+                if (leg.from_country == "Japan" and leg.to_country == "Turkey") or (
+                    leg.from_country == "Turkey" and leg.to_country == "Japan"
+                ):
                     violations.append(
                         TripContextViolation(
                             code="INTL_TRAIN_LEG",
                             message=f"Train travel between {leg.from_country} and {leg.to_country} is not feasible for a standard trip.",
                             suggestion="Change the transport mode to Flight.",
-                            is_hard_block=True
+                            is_hard_block=True,
                         )
                     )
 

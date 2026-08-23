@@ -119,9 +119,7 @@ class OllamaEmbeddingAdapter(IEmbeddingClient):
                 models: list[dict] = data.get("models", [])
                 available = [m.get("name", "") for m in models]
                 # nomic-embed-text may appear as "nomic-embed-text:latest"
-                is_available = any(
-                    self._model in name for name in available
-                )
+                is_available = any(self._model in name for name in available)
                 if not is_available:
                     logger.warning(
                         "OllamaEmbeddingAdapter.health_check: model '%s' not found in "

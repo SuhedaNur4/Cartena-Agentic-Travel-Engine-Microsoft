@@ -40,22 +40,21 @@ class SQLiteRegistryRepository(IDestinationRegistryRepository):
             db.row_factory = aiosqlite.Row
             # Try exact match (case-insensitive due to COLLATE NOCASE)
             async with db.execute(
-                "SELECT * FROM registry WHERE name = ? COLLATE NOCASE LIMIT 1",
-                (name,)
+                "SELECT * FROM registry WHERE name = ? COLLATE NOCASE LIMIT 1", (name,)
             ) as cursor:
                 row = await cursor.fetchone()
-                
+
             if not row:
                 # Try LIKE match
                 async with db.execute(
                     "SELECT * FROM registry WHERE name LIKE ? COLLATE NOCASE LIMIT 1",
-                    (f"{name}%",)
+                    (f"{name}%",),
                 ) as cursor:
                     row = await cursor.fetchone()
-                    
+
             if not row:
                 return None
-                
+
             return DestinationContext(
                 name=row["name"],
                 country=row["country"],
@@ -66,16 +65,18 @@ class SQLiteRegistryRepository(IDestinationRegistryRepository):
                 timezone=row["timezone"],
             )
 
-    async def search_destinations(self, query: str, limit: int = 10) -> list[DestinationContext]:
+    async def search_destinations(
+        self, query: str, limit: int = 10
+    ) -> list[DestinationContext]:
         async with aiosqlite.connect(self._db_path) as db:
             await self._ensure_schema(db)
             db.row_factory = aiosqlite.Row
             async with db.execute(
                 "SELECT * FROM registry WHERE name LIKE ? COLLATE NOCASE ORDER BY population DESC LIMIT ?",
-                (f"{query}%", limit)
+                (f"{query}%", limit),
             ) as cursor:
                 rows = await cursor.fetchall()
-                
+
             return [
                 DestinationContext(
                     name=row["name"],

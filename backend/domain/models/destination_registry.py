@@ -11,6 +11,7 @@ from dataclasses import dataclass
 @dataclass(frozen=True)
 class DestinationContext:
     """Represents resolved geographic information for a destination."""
+
     name: str
     country: str
     region: str | None = None

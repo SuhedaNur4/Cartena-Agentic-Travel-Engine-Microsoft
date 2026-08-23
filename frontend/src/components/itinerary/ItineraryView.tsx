@@ -1,8 +1,7 @@
 import { useState } from 'react'
 import type { Itinerary } from '../../types/itinerary'
 import { DayCard } from './DayCard'
-import { MapWidget } from './MapWidget'
-import { TransportCard } from './TransportCard'
+import { PrintableView } from './PrintableView'
 
 interface ItineraryViewProps {
   itinerary: Itinerary
@@ -11,8 +10,8 @@ interface ItineraryViewProps {
 }
 
 export function ItineraryView({ itinerary }: ItineraryViewProps) {
-  const [mapEnabled, setMapEnabled] = useState(false)
   const [isFavorite, setIsFavorite] = useState(itinerary.is_favorite)
+  const [isCompleted, setIsCompleted] = useState(itinerary.is_completed_trip || false)
   const [isToggling, setIsToggling] = useState(false)
   const [toastMsg, setToastMsg] = useState<{type: 'success' | 'error', text: string} | null>(null)
 
@@ -42,23 +41,45 @@ export function ItineraryView({ itinerary }: ItineraryViewProps) {
     }
   }
 
+  const handleToggleCompleted = async () => {
+    setIsToggling(true)
+    setToastMsg(null)
+    try {
+      const res = await fetch(`/api/v1/itineraries/${itinerary.id}/mark-completed`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ is_completed: !isCompleted })
+      })
+      if (res.ok) {
+        setIsCompleted(!isCompleted)
+        setToastMsg({ type: 'success', text: !isCompleted ? 'Marked as completed trip!' : 'Unmarked completed trip.' })
+        setTimeout(() => setToastMsg(null), 3000)
+      } else {
+        setToastMsg({ type: 'error', text: 'Failed to update completed status.' })
+        setTimeout(() => setToastMsg(null), 3000)
+      }
+    } catch (err) {
+      console.error(err)
+      setToastMsg({ type: 'error', text: 'Network error.' })
+      setTimeout(() => setToastMsg(null), 3000)
+    } finally {
+      setIsToggling(false)
+    }
+  }
+
   const handlePrint = () => window.print()
 
-  const dailyRoutes = itinerary.days.map(day => {
-    const dayMarkers = []
-    if (day.morning.lat && day.morning.lon) dayMarkers.push({ label: `Day ${day.day_number}: ${day.morning.location || 'Morning'}`, lat: day.morning.lat, lon: day.morning.lon })
-    if (day.afternoon.lat && day.afternoon.lon) dayMarkers.push({ label: `Day ${day.day_number}: ${day.afternoon.location || 'Afternoon'}`, lat: day.afternoon.lat, lon: day.afternoon.lon })
-    if (day.evening.lat && day.evening.lon) dayMarkers.push({ label: `Day ${day.day_number}: ${day.evening.location || 'Evening'}`, lat: day.evening.lat, lon: day.evening.lon })
-    return {
-      day: day.day_number,
-      markers: dayMarkers
-    }
-  }).filter(r => r.markers.length > 0)
+
 
   return (
-    <div style={{ padding: 'var(--space-16) 0', background: 'var(--color-bg)', color: 'var(--color-text)', position: 'relative', width: '100%', minHeight: '100vh' }}>
-      
-      <div className="container" style={{ maxWidth: '900px' }}>
+    <>
+      {/* ── PRINT VIEW ─────────────────────────────────────────────────────────── */}
+      <PrintableView itinerary={itinerary} />
+
+      {/* ── WEB VIEW ───────────────────────────────────────────────────────────── */}
+      <div className="no-print" style={{ padding: 'var(--space-16) 0', background: 'var(--color-bg)', color: 'var(--color-text)', position: 'relative', width: '100%', minHeight: '100vh' }}>
+        
+        <div style={{ maxWidth: '1600px', margin: '0 auto', padding: '0 2rem' }}>
         
         {/* ── TOP NAV & HEADER ─────────────────────────────────────────────────── */}
         <div className="no-print" style={{ display: 'flex', justifyContent: 'flex-end', gap: '12px', position: 'relative', marginBottom: 'var(--space-8)' }}>
@@ -79,6 +100,39 @@ export function ItineraryView({ itinerary }: ItineraryViewProps) {
             }}>
             <span style={{ fontSize: '16px' }}>{isFavorite ? '★' : '☆'}</span> {isFavorite ? 'Saved to Favorites' : 'Add to Favorites'}
           </button>
+          
+          <button 
+            onClick={handleToggleCompleted}
+            disabled={isToggling}
+            style={{ 
+              background: isCompleted ? '#4CAF50' : '#E0E5EC',
+              color: isCompleted ? '#FFF' : '#4A5568',
+              border: 'none',
+              borderRadius: 'var(--radius-pill)',
+              padding: '8px 16px',
+              fontSize: '14px',
+              fontWeight: 700,
+              display: 'flex', 
+              alignItems: 'center', 
+              gap: '8px',
+              cursor: 'pointer',
+              boxShadow: isCompleted 
+                ? 'inset 4px 4px 8px rgba(0,0,0,0.2), inset -4px -4px 8px rgba(255,255,255,0.4), 0 4px 10px rgba(76, 175, 80, 0.4)' 
+                : '6px 6px 12px rgba(163,177,198,0.6), -6px -6px 12px rgba(255,255,255,0.8)',
+              transition: 'all 0.3s ease',
+              transform: isToggling ? 'scale(0.95)' : 'scale(1)'
+            }}>
+            <span style={{ 
+              fontSize: '18px', 
+              filter: isCompleted ? 'drop-shadow(0px 2px 2px rgba(0,0,0,0.2))' : 'none',
+              transition: 'transform 0.5s cubic-bezier(0.34, 1.56, 0.64, 1)',
+              transform: isCompleted ? 'rotate(360deg) scale(1.2)' : 'rotate(0deg) scale(1)'
+            }}>
+              {isCompleted ? '🌍' : '🗺️'}
+            </span> 
+            {isCompleted ? 'Trip Completed!' : 'Mark as Completed'}
+          </button>
+
           <button onClick={handlePrint} className="btn btn-secondary btn-sm">🖨 Print</button>
         </div>
 
@@ -91,18 +145,6 @@ export function ItineraryView({ itinerary }: ItineraryViewProps) {
           </h2>
         </div>
 
-        {/* ── TRAVEL LEGS ──────────────────────────────────────────────────────── */}
-        {itinerary.travel_legs && itinerary.travel_legs.length > 0 && (
-          <div style={{ marginBottom: 'var(--space-16)' }}>
-            <h3 style={{ fontFamily: 'var(--font-editorial)', fontSize: 'var(--text-3xl)', marginBottom: 'var(--space-4)', textAlign: 'center' }}>Travel Route</h3>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-2)' }}>
-              {itinerary.travel_legs.map((leg, idx) => (
-                <TransportCard key={idx} leg={leg} />
-              ))}
-            </div>
-          </div>
-        )}
-
         {/* ── ROADMAP TIMELINE ──────────────────────────────────────────────────── */}
         <div style={{ position: 'relative', padding: 'var(--space-8) 0' }}>
           {/* The central winding path line */}
@@ -110,41 +152,12 @@ export function ItineraryView({ itinerary }: ItineraryViewProps) {
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-12)', position: 'relative', zIndex: 1 }}>
             {itinerary.days.map((day, i) => (
-              <DayCard key={day.day_number} day={day} index={i} destination={itinerary.destination} itineraryId={itinerary.id} />
+              <DayCard key={day.day_number} day={day} index={i} destination={itinerary.destination} itineraryId={itinerary.id} itineraryStartDate={itinerary.start_date} />
             ))}
           </div>
-        </div>
-
-        {/* ── ROUTE MAP ───────────────────────────────────────────────────────── */}
-        <div className="no-print card" style={{ marginTop: 'var(--space-16)', padding: 0, display: 'grid', gridTemplateColumns: '1fr 1fr', overflow: 'hidden' }}>
-          <div style={{ padding: 'var(--space-10)', display: 'flex', flexDirection: 'column', justifyContent: 'center' }}>
-            <div style={{ fontFamily: 'var(--font-ui)', fontWeight: 700, fontSize: '0.875rem', letterSpacing: '2px', textTransform: 'uppercase', color: '#FF6B6B', marginBottom: '8px' }}>Route Map</div>
-            <h3 style={{ fontSize: 'var(--text-4xl)', marginBottom: '16px' }}>Explore the map</h3>
-            <p style={{ fontSize: '1rem', color: 'var(--color-text-secondary)', marginBottom: '24px' }}>
-              Turn on the map to see all your activities pinned globally. Works with OpenStreetMap tiles.
-            </p>
-            <button 
-              className={`btn ${mapEnabled ? 'btn-primary' : 'btn-secondary'}`}
-              onClick={() => setMapEnabled(!mapEnabled)}
-              style={{ alignSelf: 'flex-start' }}
-            >
-              {mapEnabled ? 'Disable Map' : 'Enable Map'}
-            </button>
-          </div>
-          
-          <div style={{ position: 'relative', minHeight: '400px', background: '#F0F4FF', borderLeft: '2px solid rgba(0,0,0,0.1)' }}>
-            {mapEnabled ? (
-              <MapWidget destination={itinerary.destination.split(',')[0].trim()} daily_routes={dailyRoutes} travel_legs={itinerary.travel_legs} />
-            ) : (
-              <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', height: '100%', padding: 'var(--space-8)', textAlign: 'center', color: '#9CA3AF' }}>
-                <div style={{ fontSize: '48px', marginBottom: '16px', opacity: 0.5 }}>🗺️</div>
-                <div style={{ fontWeight: 600, color: 'var(--color-text-secondary)' }}>Map is resting.</div>
-              </div>
-            )}
           </div>
         </div>
-
       </div>
-    </div>
+    </>
   )
 }

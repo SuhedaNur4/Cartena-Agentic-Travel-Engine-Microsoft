@@ -90,7 +90,7 @@ class TestParseFailureIsNotSaved:
 
         errors = [e for e in events if e["type"] == "error"]
         assert len(errors) == 1
-        assert "repair attempt" in errors[0]["message"]
+        assert "Validation failure" in errors[0]["message"]
 
     async def test_partial_but_well_formed_regex_parse_is_not_saved(self):
         """
@@ -143,7 +143,7 @@ class TestParseFailureIsNotSaved:
 
         errors = [e for e in events if e["type"] == "error"]
         assert len(errors) == 1
-        assert "repair attempt" in errors[0]["message"]
+        assert "Validation failure" in errors[0]["message"]
 
     async def test_valid_output_is_saved(self):
         import json

@@ -57,7 +57,10 @@ class IngestionService:
         for i, chunk in enumerate(chunks):
             vector = await self._embedding_client.embed(chunk.content)
             if not vector:
-                logger.warning("Failed to embed chunk %s. Embedding service might be offline. Aborting ingestion.", chunk.id)
+                logger.warning(
+                    "Failed to embed chunk %s. Embedding service might be offline. Aborting ingestion.",
+                    chunk.id,
+                )
                 break
             valid_embeddings.append(vector)
             valid_chunks.append(chunk)
@@ -65,7 +68,9 @@ class IngestionService:
                 logger.info("  Embedded %d / %d chunks...", i + 1, len(chunks))
 
         if not valid_embeddings:
-            logger.warning("No valid embeddings generated. Skipping vector store upsert. Is the embedding service offline?")
+            logger.warning(
+                "No valid embeddings generated. Skipping vector store upsert. Is the embedding service offline?"
+            )
             return 0
 
         await self._vector_store.upsert(valid_chunks, valid_embeddings)

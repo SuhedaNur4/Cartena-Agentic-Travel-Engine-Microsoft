@@ -13,6 +13,20 @@ export function HistoryPage() {
   const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
   const [showFavoritesOnly, setShowFavoritesOnly] = useState(false)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
+  
+  const handleDelete = async (e: React.MouseEvent, id: string) => {
+    e.stopPropagation()
+    try {
+      const res = await fetch(`/api/v1/itineraries/${id}`, { method: 'DELETE' })
+      if (res.ok) {
+        setDeletingId(null)
+        window.location.reload() // Or use refresh() from useItineraryHistory if it was exposed
+      }
+    } catch (err) {
+      console.error(err)
+    }
+  }
 
   const cityFilter = searchParams.get('city')
 
@@ -158,12 +172,34 @@ export function HistoryPage() {
                   <span>{BUDGET_LABELS[item.budget]}</span>
                 </div>
 
-                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)' }}>
-                  {new Date(item.created_at).toLocaleDateString(undefined, {
-                    year: 'numeric',
-                    month: 'short',
-                    day: 'numeric',
-                  })}
+                <div style={{ fontSize: 'var(--text-xs)', color: 'var(--color-text-muted)', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                  <span>
+                    {new Date(item.created_at).toLocaleDateString(undefined, {
+                      year: 'numeric',
+                      month: 'short',
+                      day: 'numeric',
+                    })}
+                  </span>
+                  
+                  {deletingId === item.id ? (
+                    <div style={{ display: 'flex', gap: '8px' }} onClick={e => e.stopPropagation()}>
+                      <button onClick={(e) => handleDelete(e, item.id)} style={{ background: '#FF5252', color: '#fff', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>Confirm</button>
+                      <button onClick={(e) => { e.stopPropagation(); setDeletingId(null); }} style={{ background: '#E0E5EC', color: '#000', border: 'none', padding: '4px 8px', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}>Cancel</button>
+                    </div>
+                  ) : (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        setDeletingId(item.id)
+                      }}
+                      style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#FF6B6B', display: 'flex', alignItems: 'center', padding: '4px' }}
+                      title="Delete Itinerary"
+                    >
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                        <polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line>
+                      </svg>
+                    </button>
+                  )}
                 </div>
               </div>
             ))}

@@ -81,6 +81,14 @@ _MIGRATIONS: list[tuple[str, str]] = [
         "travel_legs_json",
         "ALTER TABLE itineraries ADD COLUMN travel_legs_json TEXT",
     ),
+    (
+        "is_completed_trip",
+        "ALTER TABLE itineraries ADD COLUMN is_completed_trip INTEGER NOT NULL DEFAULT 0",
+    ),
+    (
+        "deleted_at",
+        "ALTER TABLE itineraries ADD COLUMN deleted_at TEXT",
+    ),
 ]
 
 
@@ -115,7 +123,7 @@ class SQLiteItineraryRepository(IItineraryRepository):
                 "day_number": d.day_number,
                 "title": d.title,
                 "morning": {
-                    "description": d.morning.description, 
+                    "description": d.morning.description,
                     "location": d.morning.location,
                     "why_recommended": d.morning.why_recommended,
                     "duration_estimate": d.morning.duration_estimate,
@@ -124,7 +132,7 @@ class SQLiteItineraryRepository(IItineraryRepository):
                     "transport_suggestion": d.morning.transport_suggestion,
                 },
                 "afternoon": {
-                    "description": d.afternoon.description, 
+                    "description": d.afternoon.description,
                     "location": d.afternoon.location,
                     "why_recommended": d.afternoon.why_recommended,
                     "duration_estimate": d.afternoon.duration_estimate,
@@ -133,7 +141,7 @@ class SQLiteItineraryRepository(IItineraryRepository):
                     "transport_suggestion": d.afternoon.transport_suggestion,
                 },
                 "evening": {
-                    "description": d.evening.description, 
+                    "description": d.evening.description,
                     "location": d.evening.location,
                     "why_recommended": d.evening.why_recommended,
                     "duration_estimate": d.evening.duration_estimate,
@@ -162,18 +170,20 @@ class SQLiteItineraryRepository(IItineraryRepository):
         if itinerary.trip_request.trip_context:
             tc = itinerary.trip_request.trip_context
             import dataclasses
+
             # convert dates to isoformat strings
             tc_dict = dataclasses.asdict(tc)
-            if tc_dict.get('departure_date'):
-                tc_dict['departure_date'] = tc_dict['departure_date'].isoformat()
-            if tc_dict.get('return_date'):
-                tc_dict['return_date'] = tc_dict['return_date'].isoformat()
+            if tc_dict.get("departure_date"):
+                tc_dict["departure_date"] = tc_dict["departure_date"].isoformat()
+            if tc_dict.get("return_date"):
+                tc_dict["return_date"] = tc_dict["return_date"].isoformat()
             tc_json = json.dumps(tc_dict)
 
         # Serialize travel_legs if present
         tl_json = None
         if getattr(itinerary, "travel_legs", None):
             import dataclasses
+
             tl_list = [dataclasses.asdict(leg) for leg in itinerary.travel_legs]
             tl_json = json.dumps(tl_list)
 
@@ -185,8 +195,8 @@ class SQLiteItineraryRepository(IItineraryRepository):
                     (id, destination, duration_days, budget, interests, notes,
                      model_used, created_at, day_count, days_json, raw_response,
                      kb_miss, is_favorite, destinations_json, allocations_json,
-                     allocation_mode, trip_context_json, travel_legs_json)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     allocation_mode, trip_context_json, travel_legs_json, is_completed_trip)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     itinerary.id,
@@ -202,11 +212,18 @@ class SQLiteItineraryRepository(IItineraryRepository):
                     itinerary.raw_response or "",
                     int(itinerary.kb_miss),
                     int(itinerary.is_favorite),
-                    json.dumps(getattr(itinerary, "destinations", list(itinerary.trip_request.destinations))),
+                    json.dumps(
+                        getattr(
+                            itinerary,
+                            "destinations",
+                            list(itinerary.trip_request.destinations),
+                        )
+                    ),
                     json.dumps(getattr(itinerary.trip_request, "allocations", {})),
                     getattr(itinerary.trip_request, "allocation_mode", "AI"),
                     tc_json,
                     tl_json,
+                    int(itinerary.is_completed_trip),
                 ),
             )
             await db.commit()
@@ -219,7 +236,8 @@ class SQLiteItineraryRepository(IItineraryRepository):
             await self._ensure_schema(db)
             db.row_factory = aiosqlite.Row
             async with db.execute(
-                "SELECT * FROM itineraries WHERE id = ?", (itinerary_id,)
+                "SELECT * FROM itineraries WHERE id = ? AND deleted_at IS NULL",
+                (itinerary_id,),
             ) as cursor:
                 row = await cursor.fetchone()
 
@@ -234,8 +252,9 @@ class SQLiteItineraryRepository(IItineraryRepository):
             db.row_factory = aiosqlite.Row
             async with db.execute(
                 """
-                SELECT id, destination, duration_days, budget, model_used, created_at, day_count, is_favorite
+                SELECT id, destination, duration_days, budget, model_used, created_at, day_count, is_favorite, is_completed_trip
                 FROM itineraries
+                WHERE deleted_at IS NULL
                 ORDER BY created_at DESC
                 LIMIT ?
                 """,
@@ -252,7 +271,14 @@ class SQLiteItineraryRepository(IItineraryRepository):
                 model_used=row["model_used"],
                 created_at=datetime.fromisoformat(row["created_at"]),
                 day_count=row["day_count"],
-                is_favorite=bool(row["is_favorite"]) if "is_favorite" in row.keys() else False,
+                is_favorite=(
+                    bool(row["is_favorite"]) if "is_favorite" in row.keys() else False
+                ),
+                is_completed_trip=(
+                    bool(row["is_completed_trip"])
+                    if "is_completed_trip" in row.keys()
+                    else False
+                ),
             )
             for row in rows
         ]
@@ -261,10 +287,21 @@ class SQLiteItineraryRepository(IItineraryRepository):
         async with aiosqlite.connect(self._db_path) as db:
             await self._ensure_schema(db)
             cursor = await db.execute(
-                "DELETE FROM itineraries WHERE id = ?", (itinerary_id,)
+                "UPDATE itineraries SET deleted_at = CURRENT_TIMESTAMP WHERE id = ?",
+                (itinerary_id,),
             )
             await db.commit()
             return cursor.rowcount > 0
+
+    async def purge_deleted_itineraries(self) -> int:
+        """Physical deletion of items soft-deleted more than 30 days ago."""
+        async with aiosqlite.connect(self._db_path) as db:
+            await self._ensure_schema(db)
+            cursor = await db.execute(
+                "DELETE FROM itineraries WHERE deleted_at IS NOT NULL AND deleted_at < datetime('now', '-30 days')"
+            )
+            await db.commit()
+            return cursor.rowcount
 
     async def toggle_favorite(self, itinerary_id: str, is_favorite: bool) -> bool:
         """Sets the is_favorite flag for an itinerary."""
@@ -272,7 +309,18 @@ class SQLiteItineraryRepository(IItineraryRepository):
             await self._ensure_schema(db)
             cursor = await db.execute(
                 "UPDATE itineraries SET is_favorite = ? WHERE id = ?",
-                (int(is_favorite), itinerary_id)
+                (int(is_favorite), itinerary_id),
+            )
+            await db.commit()
+            return cursor.rowcount > 0
+
+    async def mark_completed(self, itinerary_id: str, is_completed: bool) -> bool:
+        """Sets the is_completed_trip flag for an itinerary."""
+        async with aiosqlite.connect(self._db_path) as db:
+            await self._ensure_schema(db)
+            cursor = await db.execute(
+                "UPDATE itineraries SET is_completed_trip = ? WHERE id = ?",
+                (int(is_completed), itinerary_id),
             )
             await db.commit()
             return cursor.rowcount > 0
@@ -282,28 +330,30 @@ class SQLiteItineraryRepository(IItineraryRepository):
         async with aiosqlite.connect(self._db_path) as db:
             await self._ensure_schema(db)
             db.row_factory = aiosqlite.Row
-            
-            async with db.execute("SELECT days_json FROM itineraries WHERE id = ?", (itinerary_id,)) as cur:
+
+            async with db.execute(
+                "SELECT days_json FROM itineraries WHERE id = ?", (itinerary_id,)
+            ) as cur:
                 row = await cur.fetchone()
                 if not row:
                     return False
-                
+
             days_data = json.loads(row["days_json"])
-            
+
             day_idx = -1
             for i, d in enumerate(days_data):
                 if d["day_number"] == day.day_number:
                     day_idx = i
                     break
-                    
+
             if day_idx == -1:
                 return False
-                
+
             days_data[day_idx] = {
                 "day_number": day.day_number,
                 "title": day.title,
                 "morning": {
-                    "description": day.morning.description, 
+                    "description": day.morning.description,
                     "location": day.morning.location,
                     "why_recommended": day.morning.why_recommended,
                     "duration_estimate": day.morning.duration_estimate,
@@ -314,7 +364,7 @@ class SQLiteItineraryRepository(IItineraryRepository):
                     "lon": getattr(day.morning, "lon", None),
                 },
                 "afternoon": {
-                    "description": day.afternoon.description, 
+                    "description": day.afternoon.description,
                     "location": day.afternoon.location,
                     "why_recommended": day.afternoon.why_recommended,
                     "duration_estimate": day.afternoon.duration_estimate,
@@ -325,7 +375,7 @@ class SQLiteItineraryRepository(IItineraryRepository):
                     "lon": getattr(day.afternoon, "lon", None),
                 },
                 "evening": {
-                    "description": day.evening.description, 
+                    "description": day.evening.description,
                     "location": day.evening.location,
                     "why_recommended": day.evening.why_recommended,
                     "duration_estimate": day.evening.duration_estimate,
@@ -348,10 +398,10 @@ class SQLiteItineraryRepository(IItineraryRepository):
                 "budget_estimate": day.budget_estimate.value,
                 "tips": day.tips,
             }
-            
+
             cursor = await db.execute(
                 "UPDATE itineraries SET days_json = ? WHERE id = ?",
-                (json.dumps(days_data, ensure_ascii=False), itinerary_id)
+                (json.dumps(days_data, ensure_ascii=False), itinerary_id),
             )
             await db.commit()
             return cursor.rowcount > 0
@@ -362,12 +412,13 @@ class SQLiteItineraryRepository(IItineraryRepository):
             query = """
                 SELECT destination, COUNT(*) AS trips, MAX(created_at) AS last_planned
                 FROM itineraries 
+                WHERE deleted_at IS NULL
                 GROUP BY destination 
                 ORDER BY last_planned DESC
             """
             async with db.execute(query) as cursor:
                 rows = await cursor.fetchall()
-                
+
             return [
                 {
                     "destination": row[0],
@@ -381,30 +432,47 @@ class SQLiteItineraryRepository(IItineraryRepository):
     def _row_to_itinerary(row: aiosqlite.Row) -> Itinerary:
         keys = row.keys()
         interests = tuple(Interest(i) for i in json.loads(row["interests"]))
-        
-        destinations = json.loads(row["destinations_json"]) if "destinations_json" in keys else [row["destination"]]
-        allocations = json.loads(row["allocations_json"]) if "allocations_json" in keys else {}
+
+        destinations = (
+            json.loads(row["destinations_json"])
+            if "destinations_json" in keys
+            else [row["destination"]]
+        )
+        allocations = (
+            json.loads(row["allocations_json"]) if "allocations_json" in keys else {}
+        )
         allocation_mode = row["allocation_mode"] if "allocation_mode" in keys else "AI"
 
         tc = None
         if "trip_context_json" in keys and row["trip_context_json"]:
             tc_dict = json.loads(row["trip_context_json"])
-            if tc_dict.get('departure_date'):
+            if tc_dict.get("departure_date"):
                 from datetime import date
-                tc_dict['departure_date'] = date.fromisoformat(tc_dict['departure_date'])
-            if tc_dict.get('return_date'):
+
+                tc_dict["departure_date"] = date.fromisoformat(
+                    tc_dict["departure_date"]
+                )
+            if tc_dict.get("return_date"):
                 from datetime import date
-                tc_dict['return_date'] = date.fromisoformat(tc_dict['return_date'])
-            
-            from backend.domain.models.trip_context import TripContext, TravelLeg, TransportMode
-            if 'travel_legs' in tc_dict:
+
+                tc_dict["return_date"] = date.fromisoformat(tc_dict["return_date"])
+
+            from backend.domain.models.trip_context import (
+                TripContext,
+                TravelLeg,
+                TransportMode,
+            )
+
+            if "travel_legs" in tc_dict:
                 legs = []
-                for leg_data in tc_dict['travel_legs']:
-                    if 'transport_mode' in leg_data:
-                        leg_data['transport_mode'] = TransportMode(leg_data['transport_mode'])
+                for leg_data in tc_dict["travel_legs"]:
+                    if "transport_mode" in leg_data:
+                        leg_data["transport_mode"] = TransportMode(
+                            leg_data["transport_mode"]
+                        )
                     legs.append(TravelLeg(**leg_data))
-                tc_dict['travel_legs'] = legs
-                
+                tc_dict["travel_legs"] = legs
+
             tc = TripContext(**tc_dict)
 
         trip_request = TripRequest(
@@ -424,7 +492,7 @@ class SQLiteItineraryRepository(IItineraryRepository):
                 day_number=d["day_number"],
                 title=d.get("title", ""),
                 morning=ActivityBlock(
-                    d["morning"]["description"], 
+                    d["morning"]["description"],
                     d["morning"].get("location", ""),
                     d["morning"].get("why_recommended", ""),
                     d["morning"].get("duration_estimate", ""),
@@ -432,10 +500,10 @@ class SQLiteItineraryRepository(IItineraryRepository):
                     d["morning"].get("reservation_needed", False),
                     d["morning"].get("transport_suggestion", ""),
                     lat=d["morning"].get("lat"),
-                    lon=d["morning"].get("lon")
+                    lon=d["morning"].get("lon"),
                 ),
                 afternoon=ActivityBlock(
-                    d["afternoon"]["description"], 
+                    d["afternoon"]["description"],
                     d["afternoon"].get("location", ""),
                     d["afternoon"].get("why_recommended", ""),
                     d["afternoon"].get("duration_estimate", ""),
@@ -443,10 +511,10 @@ class SQLiteItineraryRepository(IItineraryRepository):
                     d["afternoon"].get("reservation_needed", False),
                     d["afternoon"].get("transport_suggestion", ""),
                     lat=d["afternoon"].get("lat"),
-                    lon=d["afternoon"].get("lon")
+                    lon=d["afternoon"].get("lon"),
                 ),
                 evening=ActivityBlock(
-                    d["evening"]["description"], 
+                    d["evening"]["description"],
                     d["evening"].get("location", ""),
                     d["evening"].get("why_recommended", ""),
                     d["evening"].get("duration_estimate", ""),
@@ -454,7 +522,7 @@ class SQLiteItineraryRepository(IItineraryRepository):
                     d["evening"].get("reservation_needed", False),
                     d["evening"].get("transport_suggestion", ""),
                     lat=d["evening"].get("lat"),
-                    lon=d["evening"].get("lon")
+                    lon=d["evening"].get("lon"),
                 ),
                 city=d.get("city", ""),
                 local_transport=d.get("local_transport", ""),
@@ -481,8 +549,15 @@ class SQLiteItineraryRepository(IItineraryRepository):
             raw_response=row["raw_response"] if "raw_response" in keys else "",
             kb_miss=bool(row["kb_miss"]) if "kb_miss" in keys else False,
             is_favorite=bool(row["is_favorite"]) if "is_favorite" in keys else False,
-            constraint_score=float(row["constraint_score"]) if "constraint_score" in keys else 1.0,
-            quality_score=float(row["quality_score"]) if "quality_score" in keys else 1.0,
+            is_completed_trip=(
+                bool(row["is_completed_trip"]) if "is_completed_trip" in keys else False
+            ),
+            constraint_score=(
+                float(row["constraint_score"]) if "constraint_score" in keys else 1.0
+            ),
+            quality_score=(
+                float(row["quality_score"]) if "quality_score" in keys else 1.0
+            ),
         )
         itinerary.id = row["id"]
         return itinerary

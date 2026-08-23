@@ -64,82 +64,19 @@ export function PlannerPage() {
             }}
           >
 
-            {/* LEFT — 3D ILLUSTRATION */}
+            {/* LEFT — CONTENT + 3D ILLUSTRATION */}
             <div
               style={{
-                gridColumn: 'span 6',
-                position: 'relative',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                minHeight: '680px',
-                overflow: 'visible',
-              }}
-            >
-              {/* Soft decorative atmosphere */}
-              <div
-                style={{
-                  position: 'absolute',
-                  top: '50%',
-                  left: '50%',
-                  width: '420px',
-                  height: '420px',
-                  transform: 'translate(-50%, -50%)',
-                  background: 'var(--color-brand-subtle)',
-                  borderRadius: '50%',
-                  filter: 'blur(70px)',
-                  opacity: 0.65,
-                  zIndex: 0,
-                }}
-              />
-
-              <div
-                style={{
-                  position: 'absolute',
-                  right: '8%',
-                  bottom: '16%',
-                  width: '220px',
-                  height: '220px',
-                  background: 'var(--color-warning-bg)',
-                  borderRadius: '50%',
-                  filter: 'blur(65px)',
-                  opacity: 0.45,
-                  zIndex: 0,
-                }}
-              />
-
-              <img
-                src="/hero-3d.png"
-                alt="Travel Illustration"
-                className="animate-float-3d"
-                style={{
-                  display: 'block',
-                  width: 'min(100%, 620px)',
-                  height: '620px',
-                  objectFit: 'contain',
-                  objectPosition: 'center center',
-                  position: 'relative',
-                  zIndex: 2,
-                }}
-              />
-            </div>
-
-            {/* RIGHT — CONTENT + NEW TRIP */}
-            <div
-              style={{
-                gridColumn: 'span 6',
+                gridColumn: 'span 4',
                 display: 'flex',
                 flexDirection: 'column',
-                justifyContent: 'center',
-                minHeight: '680px',
                 position: 'relative',
-                zIndex: 10,
               }}
             >
-              <div className="animate-fade-up">
+              <div className="animate-fade-up" style={{ zIndex: 10, position: 'relative', marginTop: 'var(--space-8)' }}>
                 <h1
                   style={{
-                    fontSize: 'clamp(3rem, 5vw, 4.5rem)',
+                    fontSize: 'clamp(2.5rem, 4vw, 3.5rem)',
                     color: 'var(--color-text)',
                     marginBottom: 'var(--space-4)',
                     lineHeight: 1.1,
@@ -153,7 +90,7 @@ export function PlannerPage() {
 
                 <p
                   style={{
-                    fontSize: 'var(--text-xl)',
+                    fontSize: 'var(--text-lg)',
                     color: 'var(--color-text-secondary)',
                     marginBottom: 'var(--space-8)',
                     maxWidth: '540px',
@@ -164,10 +101,82 @@ export function PlannerPage() {
                 </p>
               </div>
 
+              <div
+                style={{
+                  position: 'relative',
+                  flex: 1,
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  minHeight: '350px',
+                  overflow: 'visible',
+                  marginTop: 'var(--space-8)'
+                }}
+              >
+                {/* Soft decorative atmosphere */}
+                <div
+                  style={{
+                    position: 'absolute',
+                    top: '50%',
+                    left: '50%',
+                    width: '320px',
+                    height: '320px',
+                    transform: 'translate(-50%, -50%)',
+                    background: 'var(--color-brand-subtle)',
+                    borderRadius: '50%',
+                    filter: 'blur(70px)',
+                    opacity: 0.65,
+                    zIndex: 0,
+                  }}
+                />
+
+                <div
+                  style={{
+                    position: 'absolute',
+                    right: '10%',
+                    bottom: '10%',
+                    width: '180px',
+                    height: '180px',
+                    background: 'var(--color-warning-bg)',
+                    borderRadius: '50%',
+                    filter: 'blur(65px)',
+                    opacity: 0.45,
+                    zIndex: 0,
+                  }}
+                />
+
+                <img
+                  src="/hero-3d.png"
+                  alt="Travel Illustration"
+                  className="animate-float-3d"
+                  style={{
+                    display: 'block',
+                    width: 'min(100%, 450px)',
+                    height: '450px',
+                    objectFit: 'contain',
+                    objectPosition: 'center center',
+                    position: 'relative',
+                    zIndex: 2,
+                  }}
+                />
+              </div>
+            </div>
+
+            {/* RIGHT — NEW TRIP */}
+            <div
+              style={{
+                gridColumn: 'span 8',
+                display: 'flex',
+                flexDirection: 'column',
+                justifyContent: 'center',
+                position: 'relative',
+                zIndex: 10,
+              }}
+            >
               <TripForm
                 onGenerate={handleGenerate}
                 isGenerating={false}
-                onCancel={() => {}}
+                onCancel={() => { }}
                 engineOffline={engineOffline}
                 initialDestination={initialDestination}
               />
