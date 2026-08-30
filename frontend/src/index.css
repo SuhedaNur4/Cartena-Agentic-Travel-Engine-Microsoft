@@ -372,39 +372,24 @@ a:hover { color: var(--color-brand); }
   }
 }
 
-/* ── Cartena Engine — 3D Clay Diorama Showcase ────────────────────────────── */
+/* ── Cartena Engine — Compact AI Diorama Showcase ────────────────────────── */
 
 .ce-section {
   position: relative;
-  padding: var(--space-20) 0 var(--space-24) 0;
+  padding: var(--space-10) 0 80px 0;
   background: #F4F0FF; /* Soft pastel lavender canvas */
   overflow: hidden;
 }
 
-/* ── Header ──────────────────────────────────────────────────────────────── */
+/* ── Header (Clean) ──────────────────────────────────────────────────────── */
 .ce-header {
-  margin-bottom: var(--space-10);
-}
-
-.ce-pill-tag--eyebrow {
-  display: inline-block;
-  font-size: 0.75rem;
-  font-weight: 800;
-  letter-spacing: 2px;
-  text-transform: uppercase;
-  color: #6D28D9;
-  background: #FFFFFF;
-  padding: 6px 18px;
-  border-radius: var(--radius-pill);
-  margin-bottom: var(--space-3);
-  border: 2px solid #E2D6F8;
-  box-shadow: 0 4px 0 #D9C8F5, 0 8px 16px rgba(109, 40, 217, 0.05);
+  margin-bottom: var(--space-5);
 }
 
 .ce-title {
-  font-size: clamp(2.4rem, 4.5vw, 3.6rem);
+  font-size: clamp(2rem, 3.4vw, 2.7rem);
   color: #2B2D42;
-  margin-bottom: var(--space-3);
+  margin-bottom: 4px;
   line-height: 1.1;
   font-weight: 800;
 }
@@ -414,265 +399,170 @@ a:hover { color: var(--color-brand); }
 }
 
 .ce-subtitle {
-  font-size: var(--text-base);
+  font-size: 0.90rem;
   color: var(--color-text-secondary);
-  max-width: 660px;
-  line-height: 1.6;
+  max-width: 720px;
+  line-height: 1.45;
+  margin: 0;
 }
 
 /* ── Sculpted Clay Pedestal Surface ──────────────────────────────────────── */
 .ce-card-clay {
   background: #FFFFFF;
-  border: 2.5px solid #EFE8FA;
-  border-radius: 32px;
+  border: 2px solid #EFE8FA;
+  border-radius: 24px;
   box-shadow: 
-    0 10px 0 #E2D6F8,
-    0 22px 36px rgba(109, 40, 217, 0.05),
-    inset 0 3px 0 #FFFFFF;
+    0 8px 0 #E2D6F8,
+    0 16px 28px rgba(109, 40, 217, 0.04),
+    inset 0 2px 0 #FFFFFF;
   transition: transform var(--transition-fast), box-shadow var(--transition-fast);
 }
 
 .ce-card-clay:hover {
-  transform: translateY(-4px);
+  transform: translateY(-2px);
   box-shadow: 
-    0 14px 0 #D9C8F5,
-    0 28px 42px rgba(109, 40, 217, 0.08),
-    inset 0 3px 0 #FFFFFF;
+    0 10px 0 #D9C8F5,
+    0 20px 32px rgba(109, 40, 217, 0.06),
+    inset 0 2px 0 #FFFFFF;
 }
 
-/* ── 1. Hero Stats (Molded Clay Blocks) ──────────────────────────────────── */
+/* ── 1. Hero Stats (Compact Molded Clay Tiles) ───────────────────────────── */
 .ce-hero-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: var(--space-5);
-  margin-bottom: var(--space-8);
+  grid-template-columns: repeat(4, 1fr);
+  gap: 12px;
+  margin-bottom: var(--space-4);
+}
+
+@media (max-width: 860px) {
+  .ce-hero-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
 }
 
 .ce-hero-card {
-  padding: var(--space-6) var(--space-6);
+  padding: 14px 18px;
   display: flex;
   flex-direction: column;
   position: relative;
   background: #FFFFFF;
-  border: 2.5px solid #EFE8FA;
+  border: 1.5px solid #EFE8FA;
+  border-radius: 20px;
   box-shadow: 
-    0 8px 0 #E2D6F8,
-    0 16px 26px rgba(109, 40, 217, 0.04),
+    0 6px 0 #E2D6F8,
+    0 12px 20px rgba(109, 40, 217, 0.03),
     inset 0 2px 0 #FFFFFF;
 }
 
 .ce-hero-card-header {
   display: flex;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
+  gap: 6px;
+  margin-bottom: 4px;
 }
 
 .ce-hero-dot {
-  width: 9px;
-  height: 9px;
+  width: 8px;
+  height: 8px;
   border-radius: 50%;
   flex-shrink: 0;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.12);
 }
 
-.ce-hero-dot--purple { background: #8B5CF6; box-shadow: 0 0 8px #8B5CF6; }
-.ce-hero-dot--blue   { background: #38BDF8; box-shadow: 0 0 8px #38BDF8; }
-.ce-hero-dot--green  { background: #10B981; box-shadow: 0 0 8px #10B981; }
-.ce-hero-dot--amber  { background: #F59E0B; box-shadow: 0 0 8px #F59E0B; }
+.ce-hero-dot--purple { background: #8B5CF6; box-shadow: 0 0 6px #8B5CF6; }
+.ce-hero-dot--blue   { background: #38BDF8; box-shadow: 0 0 6px #38BDF8; }
+.ce-hero-dot--green  { background: #10B981; box-shadow: 0 0 6px #10B981; }
+.ce-hero-dot--amber  { background: #F59E0B; box-shadow: 0 0 6px #F59E0B; }
 
 .ce-hero-num {
   font-family: var(--font-editorial);
-  font-size: clamp(2.4rem, 3.6vw, 3.2rem);
+  font-size: clamp(1.8rem, 2.4vw, 2.2rem);
   font-weight: 800;
   color: #2B2D42;
   line-height: 1;
-  margin-bottom: 6px;
+  margin-bottom: 3px;
   letter-spacing: -0.5px;
 }
 
 .ce-hero-label {
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   font-weight: 800;
   text-transform: uppercase;
-  letter-spacing: 1.5px;
+  letter-spacing: 1.2px;
   color: #6D28D9;
 }
 
 .ce-hero-sub {
-  font-size: var(--text-xs);
+  font-size: 0.72rem;
   color: var(--color-text-muted);
-  line-height: 1.35;
+  line-height: 1.25;
   margin-top: auto;
   font-weight: 600;
 }
 
-/* ── 2. Visual Generation Pipeline (Clay Stepping Stones) ─────────────────── */
-.ce-pipeline-wrap {
-  padding: var(--space-8);
-  margin-bottom: var(--space-8);
-}
-
-.ce-pipeline-header {
+/* ── 2. Compact Generation Pipeline Strip ────────────────────────────────── */
+.ce-pipeline-compact {
+  padding: 10px 16px;
+  margin-bottom: var(--space-4);
+  background: #FFFFFF;
+  border-radius: 20px;
+  border: 1.5px solid #EFE8FA;
+  box-shadow: 0 6px 0 #E2D6F8;
   display: flex;
+  align-items: center;
   justify-content: space-between;
-  align-items: flex-end;
-  margin-bottom: var(--space-6);
-  flex-wrap: wrap;
-  gap: var(--space-4);
+  gap: 8px;
+  overflow-x: auto;
 }
 
-.ce-track-subtitle {
-  font-size: var(--text-sm);
-  color: var(--color-text-secondary);
-  max-width: 480px;
-  line-height: 1.5;
-  margin: 0;
-}
-
-.ce-pipeline-grid {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: var(--space-4);
-  position: relative;
-}
-
-@media (max-width: 1024px) {
-  .ce-pipeline-grid {
-    grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  }
-}
-
-.ce-stage-card {
+.ce-pipe-node {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 140px;
+  padding: 6px 10px;
   background: #FAF8FF;
-  border: 2px solid #E8DEF8;
-  border-radius: 24px;
-  padding: var(--space-5) var(--space-4);
+  border-radius: 14px;
+  border: 1px solid #E8DEF8;
+}
+
+.ce-pipe-num {
+  font-family: var(--font-editorial);
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #6D28D9;
+}
+
+.ce-pipe-info {
   display: flex;
   flex-direction: column;
-  position: relative;
-  box-shadow: 
-    0 6px 0 #E0D2F5,
-    inset 0 2px 4px rgba(255, 255, 255, 0.95);
-  transition: transform var(--transition-fast), box-shadow var(--transition-fast), border-color var(--transition-fast);
 }
 
-.ce-stage-card:hover {
-  transform: translateY(-4px);
-  box-shadow: 
-    0 10px 0 #D5C2F0,
-    inset 0 2px 4px rgba(255, 255, 255, 0.95);
-  border-color: #C4B5FD;
-}
-
-.ce-stage-card--accent {
-  background: #F4EFFF;
-  border-color: #DDD0F7;
-  box-shadow: 
-    0 6px 0 #DC CAF5,
-    inset 0 2px 4px rgba(255, 255, 255, 0.95);
-}
-
-.ce-stage-top {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: var(--space-3);
-}
-
-.ce-stage-num {
-  font-family: var(--font-editorial);
-  font-size: 1.15rem;
-  font-weight: 800;
-  color: #6D28D9;
-  line-height: 1;
-}
-
-.ce-stage-badge {
-  font-size: 0.65rem;
-  font-weight: 800;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  color: #6D28D9;
-  background: #FFFFFF;
-  padding: 3px 8px;
-  border-radius: var(--radius-pill);
-  border: 1px solid #E0D4F7;
-  box-shadow: 0 1.5px 0 #D8C7F5;
-}
-
-.ce-stage-badge--purple { color: #6D28D9; border-color: #DDD6FE; }
-.ce-stage-badge--amber  { color: #B45309; border-color: #FDE68A; background: #FFFBEB; box-shadow: 0 1.5px 0 #FCD34D; }
-.ce-stage-badge--green  { color: #047857; border-color: #A7F3D0; background: #ECFDF5; box-shadow: 0 1.5px 0 #86EFAC; }
-
-.ce-stage-title {
-  font-size: 1.05rem;
+.ce-pipe-title {
+  font-size: 0.76rem;
   font-weight: 800;
   color: #2B2D42;
-  margin: 0 0 6px 0;
-  line-height: 1.2;
+  line-height: 1.1;
 }
 
-.ce-stage-desc {
-  font-size: 0.72rem;
-  color: var(--color-text-secondary);
-  line-height: 1.4;
-  margin: 0 0 var(--space-4) 0;
-  flex: 1;
+.ce-pipe-tag {
+  font-size: 0.62rem;
+  font-weight: 700;
+  color: #7C3AED;
 }
 
-.ce-stage-footer {
-  margin-top: auto;
-}
-
-.ce-stage-tag {
-  display: inline-block;
-  font-size: 0.68rem;
+.ce-pipe-arrow {
+  color: #C4B5FD;
+  font-size: 0.85rem;
   font-weight: 800;
-  color: #6D28D9;
-  background: #FFFFFF;
-  padding: 3px 10px;
-  border-radius: var(--radius-pill);
-  border: 1.5px solid #DDD6FE;
-  box-shadow: 0 2px 0 #C4B5FD;
+  flex-shrink: 0;
 }
 
-.ce-stage-tag--purple { color: #6D28D9; border-color: #DDD6FE; box-shadow: 0 2px 0 #C4B5FD; }
-.ce-stage-tag--amber  { color: #B45309; border-color: #FDE49E; background: #FEF6E4; box-shadow: 0 2px 0 #FCD34D; }
-.ce-stage-tag--green  { color: #057A44; border-color: #A8ECD0; background: #E6F8F0; box-shadow: 0 2px 0 #8CE0BF; }
-
-.ce-stage-connector {
-  position: absolute;
-  right: -13px;
-  top: 50%;
-  transform: translateY(-50%);
-  color: #8B5CF6;
-  font-size: 1.1rem;
-  font-weight: 800;
-  z-index: 10;
-  background: #FFFFFF;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  border: 2px solid #E0D4F7;
-  box-shadow: 0 2px 0 #D4C3F3;
-}
-
-@media (max-width: 1024px) {
-  .ce-stage-connector {
-    display: none;
-  }
-}
-
-/* ── 3. Dual Evidence Cards Grid (Fidelity & Grounding) ──────────────────── */
+/* ── 3. Dual Columns Grid (Fidelity & Grounding Evidence) ─────────────────── */
 .ce-dual-grid {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  gap: var(--space-6);
-  margin-bottom: var(--space-8);
+  gap: 16px;
 }
 
 @media (max-width: 960px) {
@@ -682,114 +572,394 @@ a:hover { color: var(--color-brand); }
 }
 
 .ce-detail-card {
-  padding: var(--space-8);
+  padding: 18px 20px;
   display: flex;
   flex-direction: column;
 }
 
 .ce-detail-header {
-  margin-bottom: var(--space-6);
+  margin-bottom: 12px;
 }
 
 .ce-detail-title {
-  font-size: var(--text-2xl);
+  font-size: 1.35rem;
   color: #2B2D42;
-  margin: 4px 0;
+  margin: 2px 0;
+  font-weight: 800;
 }
 
 .ce-detail-desc {
-  font-size: var(--text-xs);
+  font-size: 0.76rem;
   color: var(--color-text-secondary);
-  line-height: 1.45;
+  line-height: 1.35;
   margin: 0;
 }
 
 .ce-detail-items {
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  margin-top: auto;
+  gap: 8px;
 }
 
-/* Carved 3D Clay Slot Row */
-.ce-inset-row {
+/* ── Output Fidelity Row Items ────────────────────────────────────────────── */
+.ce-fidelity-item {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 11px 15px;
+  background: #FFFFFF;
+  border-radius: 16px;
+  border: 1.5px solid #EADBFA;
+  box-shadow: 0 3px 0 #E2D4F0;
+  transition: transform var(--transition-fast), border-color var(--transition-fast);
+}
+
+.ce-fidelity-item:hover {
+  transform: translateY(-1px);
+  border-color: #C084FC;
+}
+
+.ce-fidelity-item-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 13px 20px;
-  background: #F8F5FE;
-  border-radius: 20px;
-  border: 1.5px solid #EADBFA;
-  box-shadow: 
-    inset 0 2px 4px rgba(109, 40, 217, 0.04),
-    0 2px 0 #FFFFFF;
-  transition: transform var(--transition-fast), background var(--transition-fast), border-color var(--transition-fast);
 }
 
-.ce-inset-row:hover {
-  background: #F1EAFF;
-  border-color: #CDBAF3;
-  transform: translateX(3px);
-}
-
-.ce-inset-label {
-  font-size: 0.84rem;
-  font-weight: 700;
+.ce-fidelity-item-name {
+  font-size: 0.88rem;
+  font-weight: 800;
   color: #2B2D42;
 }
 
-.ce-inset-val-group {
+.ce-fidelity-item-stats {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 8px;
 }
 
-.ce-val-fraction {
+.ce-fidelity-fraction {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: var(--color-text-secondary);
+}
+
+.ce-progress-track {
+  width: 100%;
+  height: 5px;
+  background: #F1EAFF;
+  border-radius: 999px;
+  overflow: hidden;
+  position: relative;
+  border: 1px solid #E9D5FF;
+  margin: 1px 0;
+}
+
+.ce-progress-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, #8B5CF6 0%, #6D28D9 100%);
+  transition: width 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ce-progress-fill--amber {
+  background: linear-gradient(90deg, #F59E0B 0%, #D97706 100%);
+}
+
+.ce-progress-fill--green {
+  background: linear-gradient(90deg, #10B981 0%, #059669 100%);
+}
+
+.ce-progress-fill--purple {
+  background: linear-gradient(90deg, #8B5CF6 0%, #6D28D9 100%);
+}
+
+.ce-fidelity-subtext {
+  font-size: 0.70rem;
+  color: var(--color-text-secondary);
+  line-height: 1.3;
+  margin: 0;
+}
+
+/* ── Functional Visual Gauge & Benchmark Comparison Matrix ────────────────── */
+.ce-gauge-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 18px;
+  background: linear-gradient(135deg, #FAF5FF 0%, #F5EEFF 100%);
+  border-radius: 18px;
+  border: 1.5px solid #E9D5FF;
+  box-shadow: inset 0 2px 4px rgba(109, 40, 217, 0.04);
+  gap: 16px;
+  margin-bottom: 10px;
+}
+
+.ce-arc-gauge-wrap {
+  position: relative;
+  width: 140px;
+  height: 80px;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.ce-arc-gauge-svg {
+  width: 140px;
+  height: 80px;
+  overflow: visible;
+}
+
+.ce-arc-gauge-center {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  transform: translateX(-50%);
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.ce-arc-gauge-score {
   font-family: var(--font-editorial);
-  font-size: 1.18rem;
+  font-size: 1.65rem;
+  font-weight: 800;
+  color: #6D28D9;
+  line-height: 1;
+}
+
+.ce-arc-gauge-lbl {
+  font-size: 0.60rem;
+  font-weight: 800;
+  color: #7C3AED;
+  letter-spacing: 0.8px;
+  text-transform: uppercase;
+}
+
+.ce-gauge-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex: 1;
+}
+
+.ce-gauge-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.68rem;
+  font-weight: 800;
+  color: #059669;
+  background: #ECFDF5;
+  padding: 3px 10px;
+  border-radius: var(--radius-pill);
+  border: 1px solid #A7F3D0;
+  width: fit-content;
+}
+
+.ce-gauge-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #10B981;
+  box-shadow: 0 0 5px #10B981;
+}
+
+.ce-gauge-desc {
+  font-size: 0.72rem;
+  color: var(--color-text-secondary);
+  line-height: 1.35;
+  margin: 0;
+}
+
+/* ── Benchmark Target Matrix Chart ────────────────────────────────────────── */
+.ce-matrix-card {
+  padding: 12px 16px;
+  background: #FFFFFF;
+  border-radius: 18px;
+  border: 1.5px solid #EADBFA;
+  box-shadow: 0 3px 0 #E2D4F0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.ce-matrix-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.76rem;
   font-weight: 800;
   color: #2B2D42;
 }
 
-/* Molded 3D Clay Chips / Badges */
-.ce-pct-pill {
-  font-size: 0.75rem;
+.ce-matrix-target-lbl {
+  font-size: 0.66rem;
   font-weight: 800;
-  padding: 4px 12px;
+  color: #7C3AED;
+  background: #F3E8FF;
+  padding: 2px 8px;
   border-radius: var(--radius-pill);
-  background: #E6F8F0;
-  color: #057A44;
-  border: 1.5px solid #A8ECD0;
-  box-shadow: 0 2.5px 0 #8CE0BF;
-  letter-spacing: 0.3px;
+  border: 1px solid #DDD6FE;
+}
+
+.ce-matrix-bars {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  position: relative;
+}
+
+.ce-matrix-bar-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.ce-matrix-bar-name {
+  font-size: 0.74rem;
+  font-weight: 700;
+  color: #2B2D42;
+  width: 95px;
+  flex-shrink: 0;
+}
+
+.ce-matrix-track-wrap {
+  flex: 1;
+  position: relative;
+  height: 7px;
+  background: #F1EAFF;
+  border-radius: 999px;
+  overflow: hidden;
+  border: 1px solid #E9D5FF;
+}
+
+.ce-matrix-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  transition: width 0.8s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.ce-matrix-val-tag {
+  font-size: 0.72rem;
+  font-weight: 800;
+  width: 80px;
+  text-align: right;
+  flex-shrink: 0;
+}
+
+/* ── 4 Mini Evidence Tiles ────────────────────────────────────────────────── */
+.ce-evidence-tiles-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+}
+
+.ce-evidence-tile {
+  padding: 8px 10px;
+  background: #FFFFFF;
+  border-radius: 14px;
+  border: 1.5px solid #EADBFA;
+  box-shadow: 0 2.5px 0 #E2D4F0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: center;
+  transition: transform var(--transition-fast), border-color var(--transition-fast);
+}
+
+.ce-evidence-tile:hover {
+  transform: translateY(-1px);
+  border-color: #C084FC;
+}
+
+.ce-evidence-tile-val {
+  font-family: var(--font-editorial);
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #2B2D42;
+  line-height: 1.1;
+}
+
+.ce-evidence-tile-lbl {
+  font-size: 0.60rem;
+  font-weight: 800;
+  letter-spacing: 0.5px;
+  text-transform: uppercase;
+  color: #7C3AED;
+}
+
+.ce-evidence-tile-sub {
+  font-size: 0.62rem;
+  color: var(--color-text-secondary);
+  line-height: 1.2;
+}
+
+/* ── Pill Badges ──────────────────────────────────────────────────────────── */
+.ce-pct-pill {
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: #F3E8FF;
+  color: #6D28D9;
+  border: 1.5px solid #DDD6FE;
+  box-shadow: 0 1.5px 0 #C4B5FD;
+}
+
+.ce-pct-pill--purple {
+  background: #F3E8FF;
+  color: #6D28D9;
+  border-color: #DDD6FE;
+  box-shadow: 0 1.5px 0 #C4B5FD;
 }
 
 .ce-pct-pill--amber {
-  background: #FEF6E4;
+  background: #FFFBEB;
   color: #B45309;
-  border-color: #FDE49E;
-  box-shadow: 0 2.5px 0 #FCD34D;
+  border-color: #FDE68A;
+  box-shadow: 0 1.5px 0 #FCD34D;
 }
 
 .ce-pct-pill--green {
-  background: #E6F8F0;
-  color: #057A44;
-  border-color: #A8ECD0;
-  box-shadow: 0 2.5px 0 #8CE0BF;
+  background: #ECFDF5;
+  color: #059669;
+  border-color: #A7F3D0;
+  box-shadow: 0 1.5px 0 #86EFAC;
 }
 
 .ce-sub-pill {
-  font-size: 0.72rem;
-  font-weight: 700;
-  padding: 4px 12px;
+  font-size: 0.65rem;
+  font-weight: 800;
+  padding: 2px 8px;
   border-radius: var(--radius-pill);
   background: #F3EDFF;
   color: #6D28D9;
   border: 1.5px solid #DDD6FE;
-  box-shadow: 0 2.5px 0 #C4B5FD;
+  box-shadow: 0 1.5px 0 #C4B5FD;
   letter-spacing: 0.3px;
+  text-transform: uppercase;
 }
 
+.ce-sub-pill--blue {
+  background: #E0F2FE;
+  color: #0369A1;
+  border-color: #BAE6FD;
+  box-shadow: 0 1.5px 0 #7DD3FC;
+}
 
+.ce-sub-pill--amber {
+  background: #FFFBEB;
+  color: #B45309;
+  border-color: #FDE68A;
+  box-shadow: 0 1.5px 0 #FCD34D;
+}
 
+.ce-sub-pill--green {
+  background: #ECFDF5;
+  color: #059669;
+  border-color: #A7F3D0;
+  box-shadow: 0 1.5px 0 #86EFAC;
+}
 
