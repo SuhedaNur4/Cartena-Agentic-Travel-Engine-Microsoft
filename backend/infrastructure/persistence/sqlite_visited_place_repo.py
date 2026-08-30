@@ -7,7 +7,7 @@ its own table schema (visited_places).
 """
 
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 import aiosqlite
@@ -66,7 +66,7 @@ class SQLiteVisitedPlaceRepository(IVisitedPlaceRepository):
             await self._ensure_schema(db)
 
             visited_str = place.visited_at.isoformat() if place.visited_at else None
-            now_str = datetime.utcnow().isoformat()
+            now_str = datetime.now(timezone.utc).isoformat()
 
             # Upsert
             query = """

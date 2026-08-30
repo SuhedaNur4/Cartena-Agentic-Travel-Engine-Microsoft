@@ -89,6 +89,10 @@ _MIGRATIONS: list[tuple[str, str]] = [
         "deleted_at",
         "ALTER TABLE itineraries ADD COLUMN deleted_at TEXT",
     ),
+    (
+        "start_date",
+        "ALTER TABLE itineraries ADD COLUMN start_date TEXT",
+    ),
 ]
 
 
@@ -195,8 +199,8 @@ class SQLiteItineraryRepository(IItineraryRepository):
                     (id, destination, duration_days, budget, interests, notes,
                      model_used, created_at, day_count, days_json, raw_response,
                      kb_miss, is_favorite, destinations_json, allocations_json,
-                     allocation_mode, trip_context_json, travel_legs_json, is_completed_trip)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                     allocation_mode, trip_context_json, travel_legs_json, is_completed_trip, start_date)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                 """,
                 (
                     itinerary.id,
@@ -224,6 +228,11 @@ class SQLiteItineraryRepository(IItineraryRepository):
                     tc_json,
                     tl_json,
                     int(itinerary.is_completed_trip),
+                    (
+                        itinerary.trip_request.start_date.isoformat()
+                        if itinerary.trip_request.start_date
+                        else None
+                    ),
                 ),
             )
             await db.commit()
@@ -475,6 +484,14 @@ class SQLiteItineraryRepository(IItineraryRepository):
 
             tc = TripContext(**tc_dict)
 
+        start_date_val = None
+        if "start_date" in keys and row["start_date"]:
+            from datetime import date
+            try:
+                start_date_val = date.fromisoformat(row["start_date"])
+            except Exception:
+                start_date_val = None
+
         trip_request = TripRequest(
             destinations=tuple(destinations),
             duration_days=row["duration_days"],
@@ -484,6 +501,7 @@ class SQLiteItineraryRepository(IItineraryRepository):
             allocations=allocations,
             allocation_mode=allocation_mode,
             trip_context=tc,
+            start_date=start_date_val,
         )
 
         days_data: list[dict] = json.loads(row["days_json"])
