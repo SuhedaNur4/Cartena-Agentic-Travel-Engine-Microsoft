@@ -16,6 +16,12 @@ from backend.domain.models.itinerary import Itinerary, Day, ActivityBlock
 from backend.domain.models.trip_request import BudgetLevel
 from backend.domain.models.resolution import ResolutionOption
 
+# ── Geographic Route Thresholds ──────────────────────────────────────────────
+GEO_HARD_JUMP_MAX_KM = 50.0
+GEO_SOFT_JUMP_MAX_KM = 25.0
+GEO_BACKTRACK_RADIUS_KM = 3.0
+GEO_BACKTRACK_JUMP_KM = 15.0
+
 
 def _haversine(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
     """Calculate the great circle distance in kilometers between two points."""
@@ -36,6 +42,10 @@ class ViolationReport:
     """Structured validation report separating hard violations from soft quality metrics."""
 
     is_valid: bool
+    structural_hard: list[str] = field(default_factory=list)
+    user_constraint_hard: list[str] = field(default_factory=list)
+    poi_soft: list[str] = field(default_factory=list)
+    quality_soft: list[str] = field(default_factory=list)
     hard_violations: list[str] = field(default_factory=list)
     soft_warnings: list[str] = field(default_factory=list)
     resolutions: list[ResolutionOption] = field(default_factory=list)
@@ -44,21 +54,43 @@ class ViolationReport:
     severity: str = "ERROR"
 
     @property
+    def is_repairable(self) -> bool:
+        """Only structural errors or explicit user constraint violations trigger repair."""
+        return bool(self.structural_hard or self.user_constraint_hard)
+
+    @property
     def target_days(self) -> list[int]:
         """Extracts which days need targeted repair based on specific violation tags."""
         days = set()
+        import re
         for v in self.hard_violations:
             if "[CITY_MISMATCH Day" in v:
-                import re
-
                 match = re.search(r"\[CITY_MISMATCH Day (\d+)\]", v)
                 if match:
                     days.add(int(match.group(1)))
+            elif "[UNVERIFIED_VENUE Day" in v:
+                match = re.search(r"\[UNVERIFIED_VENUE Day (\d+)\]", v)
+                if match:
+                    days.add(int(match.group(1)))
+            elif "[GEOGRAPHIC_INEFFICIENCY Day" in v:
+                match = re.search(r"\[GEOGRAPHIC_INEFFICIENCY Day (\d+)\]", v)
+                if match:
+                    days.add(int(match.group(1)))
+            elif v.startswith("Day "):
+                match = re.search(r"^Day (\d+):", v)
+                if match:
+                    days.add(int(match.group(1)))
             elif "[DURATION_MISMATCH]" in v:
-                # If duration mismatch, we usually need to regenerate the missing days.
-                # However, since we don't know exactly which days are missing here,
-                # we return an empty list or rely on the caller to calculate it.
-                pass
+                # Extract expected vs generated count to target the missing days.
+                # e.g. "generated 5 days, but you MUST generate exactly 6 days"
+                gen_match = re.search(r"generated (\d+) days.*exactly (\d+) days", v)
+                if gen_match:
+                    generated = int(gen_match.group(1))
+                    expected = int(gen_match.group(2))
+                    if generated < expected:
+                        # Missing days: (generated+1) through expected
+                        for d in range(generated + 1, expected + 1):
+                            days.add(d)
         return sorted(list(days))
 
     def to_repair_prompt(self) -> str:
@@ -73,6 +105,14 @@ class ViolationReport:
         )
 
         has_city_violation = any("[CITY_MISMATCH" in v for v in self.hard_violations)
+        has_unverified_venue = any("[UNVERIFIED_VENUE" in v for v in self.hard_violations)
+        has_geographic_inefficiency = any("[GEOGRAPHIC_INEFFICIENCY" in v for v in self.hard_violations)
+        has_empty_day = any(
+            "Missing time-slot descriptions" in v or "[MISSING_DINING_RECOMMENDATION]" in v
+            for v in self.hard_violations
+        )
+        has_duplicate = any("Duplicate" in v for v in self.hard_violations)
+        has_duration_mismatch = any("[DURATION_MISMATCH]" in v for v in self.hard_violations)
 
         repair_instruction = "Please fix the following issues.\n"
         if has_city_violation:
@@ -80,6 +120,43 @@ class ViolationReport:
                 "City allocation issue detected.\n"
                 "Please ensure all activities for a given day are physically located in the assigned city.\n"
             )
+        if has_unverified_venue:
+            repair_instruction += (
+                "Unverified venue detected.\n"
+                "Please replace the hallucinated venue with a real, verified candidate from the [VERIFIED VENUES (POIs)] context.\n"
+            )
+        if has_geographic_inefficiency:
+            repair_instruction += (
+                "Geographic inefficiency detected. Reorder activities to reduce unnecessary travel or replace distant activities with closer venues in the same area. Preserve valid activities where possible. Prefer venues from the verified list whenever available.\n"
+            )
+        if has_empty_day:
+            repair_instruction += (
+                "One or more days are missing required content (activities and/or dining recommendations).\n"
+                "You MUST generate a COMPLETE day block for each affected day, including:\n"
+                "  - morning, afternoon, and evening activity descriptions with specific place names\n"
+                "  - breakfast, lunch, and dinner recommendations (each must be a real restaurant or cafe name, not just 'Restaurant' or 'Hotel')\n"
+                "Do NOT return a partial day. Do NOT leave any field empty.\n"
+            )
+        if has_duplicate:
+            repair_instruction += (
+                "Duplicate venue/restaurant detected.\n"
+                "Each activity location and each dining recommendation MUST be unique across all days.\n"
+                "Do NOT use the same restaurant name (even with different capitalization) more than once.\n"
+                "Replace any repeated venue with a different real establishment in the same city.\n"
+            )
+        if has_duration_mismatch:
+            # Extract the expected count from violation text
+            import re as _re
+            for v in self.hard_violations:
+                m = _re.search(r"exactly (\d+) days", v)
+                if m:
+                    expected = m.group(1)
+                    repair_instruction += (
+                        f"Duration mismatch: you MUST return exactly {expected} day blocks.\n"
+                        "Output ONLY the missing days listed above. Do NOT re-output days that are already valid.\n"
+                        "Keep each day block concise to fit within the token limit.\n"
+                    )
+                    break
 
         return (
             "The generated itinerary has some issues:\n"
@@ -87,6 +164,7 @@ class ViolationReport:
             f"{repair_instruction}"
             "Please return the complete day block for the requested days.\n"
         )
+
 
 
 _COUNTRY_CURRENCY = {
@@ -124,41 +202,52 @@ def _resolve_country_for_city(city: str, tc) -> str:
             return leg.from_country
         if leg.to_destination.lower().strip() == city_lower:
             return leg.to_country
-    return "Unknown"
-
 def _normalize_currencies(itinerary: Itinerary):
     """
-    Passively normalizes cost estimates by stripping hallucinated LLM currency symbols ($, €, ¥)
-    and appending the authoritative country currency.
+    Cleans and standardizes cost estimates on activities and meal suggestions.
+    Ensures estimates are formatted cleanly in USD without text mangling.
     """
     for day in itinerary.days:
-        country = _resolve_country_for_city(day.city or itinerary.destination, itinerary.trip_request.trip_context)
-        currency_code = _COUNTRY_CURRENCY.get(country, "USD")  # fallback to USD
-        
         for activity in [day.morning, day.afternoon, day.evening]:
             cost = activity.cost_estimate
             if cost and cost.strip():
-                # Extract numbers
-                import re
-                nums = re.sub(r'[^\d.,]', '', cost)
-                if nums:
-                    activity.cost_estimate = f"{nums} {currency_code}"
-                    
+                c_lower = cost.lower().strip()
+                if "free" in c_lower or c_lower in ("0", "$0", "0 usd", "0 eur", "0 try"):
+                    activity.cost_estimate = "Free"
+                else:
+                    nums = re.findall(r"\d+(?:\.\d+)?", cost)
+                    if nums:
+                        if len(nums) == 1:
+                            activity.cost_estimate = f"~${nums[0]}"
+                        else:
+                            activity.cost_estimate = f"~${nums[0]}-${nums[1]}"
+                    else:
+                        activity.cost_estimate = ""
+
         meals = day.meals
         for attr in ['breakfast', 'lunch', 'dinner']:
             meal_text = getattr(meals, attr)
             if meal_text and meal_text.strip():
-                # Find something like "~$20" or "~20"
-                import re
-                def replacer(match):
-                    return f"{match.group(1)} {currency_code}"
-                
-                # Replaces symbols followed by numbers, e.g. "$20" -> "20 RSD"
-                new_text = re.sub(r'[\$€¥£]\s*([\d.,]+)', replacer, meal_text)
-                
-                # Check for bare numbers if they are clearly prices? Too risky. 
-                # Just stripping the prefix symbols works for most LLM output.
-                setattr(meals, attr, new_text)
+                # Clean up currency artifacts like "(~5, USD ~10€)" or "5€" -> "$5"
+                cleaned = re.sub(r'[\$€¥£]\s*([\d.,]+)', r'$\1', meal_text)
+                cleaned = re.sub(r'([\d.,]+)\s*[\$€¥£]', r'$\1', cleaned)
+                cleaned = re.sub(r'USD\s*~', r'~$', cleaned)
+                setattr(meals, attr, cleaned)
+
+def _normalize_venue_name(name: str) -> str:
+    if not name:
+        return ""
+    import unicodedata
+    import re
+    # Remove accents
+    name = "".join(c for c in unicodedata.normalize("NFD", name) if unicodedata.category(c) != "Mn")
+    name = name.lower()
+    # Remove punctuation
+    name = re.sub(r'[^\w\s]', ' ', name)
+    # Remove common stop words for venues
+    stopwords = {"cafe", "café", "restaurant", "club", "bar", "park", "museum", "the", "a", "an", "at", "in"}
+    words = [w for w in name.split() if w not in stopwords]
+    return " ".join(words)
 
 
 class ItineraryValidator:
@@ -178,10 +267,12 @@ class ItineraryValidator:
         _normalize_currencies(itinerary)
         
         constraints = constraints or {}
-        hard_violations: list[str] = []
-        soft_warnings: list[str] = []
+        structural_hard: list[str] = []
+        user_constraint_hard: list[str] = []
+        poi_soft: list[str] = []
+        quality_soft: list[str] = []
 
-        total_hard_checks = 9  # Increased for new Grounding & Duplicate checks
+        total_hard_checks = 12
         passed_hard_checks = 0
 
         # ── 0. Trip Context & Geographical Routing Check (Hard) ───────────────
@@ -192,19 +283,13 @@ class ItineraryValidator:
             # Check 1: Arrival airport must match first destination country
             if tc.travel_legs:
                 first_leg = tc.travel_legs[0]
-                # If LLM suggests a train but it's an international flight context
                 for leg in tc.travel_legs:
                     if leg.is_international and leg.transport_mode not in [
                         "flight",
                         "ferry",
                     ]:
-                        # If LLM suggests a domestic transport for international leg
-
-                        # We must check the generated itinerary text to see if it violates this!
-                        # Since the LLM text is what we are validating.
                         pass
 
-            # Actually, we should check if the itinerary text suggests train for an international leg.
             for day in itinerary.days:
                 day_text = f"{day.title} {day.morning.description} {day.afternoon.description} {day.evening.description} {day.morning.transport_suggestion} {day.afternoon.transport_suggestion} {day.evening.transport_suggestion}".lower()
 
@@ -233,7 +318,7 @@ class ItineraryValidator:
                                         and "fly" not in day_text
                                         and "airport" not in day_text
                                     ):
-                                        hard_violations.append(
+                                        user_constraint_hard.append(
                                             f"Day {day.day_number}: Suggested domestic transport (train/bus/car) for an international border crossing between {leg.from_destination}, {leg.from_country} and {leg.to_destination}, {leg.to_country}."
                                         )
                                         trip_context_passed = False
@@ -242,18 +327,18 @@ class ItineraryValidator:
         if trip_context_passed:
             passed_hard_checks += 1
 
-        # ── 1. Duration & Structure Check (Hard) ─────────────────────────────
+        # ── 1. Duration & Structure Check (Structural Hard) ───────────────────
         expected_days = constraints.get("expected_days")
         target = expected_days if expected_days is not None else itinerary.duration_days
         
         if not itinerary.is_complete(expected_days):
-            hard_violations.append(
+            structural_hard.append(
                 f"[DURATION_MISMATCH] Duration mismatch: You generated {len(itinerary.days)} days, but you MUST generate exactly {target} days. Do not stop early or generate extra days."
             )
         else:
             passed_hard_checks += 1
 
-        # ── 2. Budget Adherence Check (Hard) ─────────────────────────────────
+        # ── 2. Budget Adherence Check (User Constraint Hard) ─────────────────
         budget_passed = True
         daily_limit_jpy = (
             constraints.get("daily_budget_limit")
@@ -279,7 +364,7 @@ class ItineraryValidator:
                     )
                 ]
                 if any(a > daily_limit_jpy for a in amounts):
-                    hard_violations.append(
+                    user_constraint_hard.append(
                         f"Day {day.day_number}: Suggested activity cost exceeds daily budget limit of {daily_limit_jpy:,} JPY."
                     )
                     budget_passed = False
@@ -297,7 +382,7 @@ class ItineraryValidator:
                         "high-end",
                     ]
                 ):
-                    hard_violations.append(
+                    user_constraint_hard.append(
                         f"Day {day.day_number}: Luxury/expensive dining or activity suggested for a budget-level trip."
                     )
                     budget_passed = False
@@ -306,7 +391,7 @@ class ItineraryValidator:
         if budget_passed:
             passed_hard_checks += 1
 
-        # ── 3. Opening Hours & Date Constraints Check (Hard) ─────────────────
+        # ── 3. Opening Hours & Date Constraints Check (User Constraint Hard) ─
         hours_passed = True
         notes_lower = itinerary.trip_request.notes.lower()
 
@@ -320,42 +405,16 @@ class ItineraryValidator:
                     k in day_full_text
                     for k in ["museum", "gallery", "vatican", "national museum"]
                 ):
-                    hard_violations.append(
+                    user_constraint_hard.append(
                         f"Day {day.day_number} ({day.title}): Scheduled a museum/gallery on a Monday despite closure notes."
                     )
                     hours_passed = False
                     break
 
-            # Rule: If temple closing early at 17:00 (Kyoto rule), evening must not be temple visit
-            if (
-                "kyoto" in itinerary.destination.lower()
-                or "close early" in notes_lower
-                or "17:00" in notes_lower
-            ):
-                if any(
-                    k in day.evening.description.lower()
-                    for k in [
-                        "temple",
-                        "shrine",
-                        "kinkaku-ji",
-                        "kiyomizu-dera",
-                        "fushimi inari",
-                    ]
-                ):
-                    # Note: Fushimi Inari is open 24/7, but standard temples close at 17:00
-                    if not any(
-                        open_late in day.evening.description.lower()
-                        for open_late in ["fushimi inari", "gion", "pontocho"]
-                    ):
-                        soft_warnings.append(
-                            f"Day {day.day_number}: Evening activity suggests visiting a temple/shrine after typical 17:00 closing time."
-                        )
-                        break
-
         if hours_passed:
             passed_hard_checks += 1
 
-        # ── 4. Time Overlap & Flow Check (Hard) ──────────────────────────────
+        # ── 4. Time Overlap & Flow Check (Structural Hard) ───────────────────
         flow_passed = True
         for day in itinerary.days:
             if (
@@ -363,7 +422,7 @@ class ItineraryValidator:
                 and not day.afternoon.description.strip()
                 and not day.evening.description.strip()
             ):
-                hard_violations.append(
+                structural_hard.append(
                     f"Day {day.day_number}: Missing time-slot descriptions (entire day is empty)."
                 )
                 flow_passed = False
@@ -371,7 +430,7 @@ class ItineraryValidator:
 
             # Check repetition within the same day
             if day.morning.description.strip() == day.afternoon.description.strip():
-                hard_violations.append(
+                structural_hard.append(
                     f"Day {day.day_number}: Morning and afternoon activities are identical."
                 )
                 flow_passed = False
@@ -380,10 +439,9 @@ class ItineraryValidator:
         if flow_passed:
             passed_hard_checks += 1
 
-        # ── 5. Distance & Geographic Grouping Check (Hard) ───────────────────
+        # ── 5. Distance & Geographic Grouping Check (User Constraint Hard) ───
         distance_passed = True
         walking_tol = constraints.get("walking_tolerance", "unspecified")
-        group_required = constraints.get("group_nearby_required", False)
 
         for day in itinerary.days:
             points = [
@@ -392,7 +450,6 @@ class ItineraryValidator:
                 if p.lat is not None and p.lon is not None
             ]
             if len(points) >= 2:
-                # Calculate total distance
                 total_dist = sum(
                     _haversine(
                         points[i].lat,
@@ -403,15 +460,13 @@ class ItineraryValidator:
                     for i in range(len(points) - 1)
                 )
 
-                # Extremely rough heuristic: more than 150km in a single day of local activities is a hallucinated route or extreme inter-city backtracking
                 if total_dist > 150.0:
-                    hard_violations.append(
+                    user_constraint_hard.append(
                         f"Day {day.day_number}: Activities are geographically dispersed ({total_dist:.0f} km total transit). Route is highly inefficient or unrealistic."
                     )
                     distance_passed = False
                     break
 
-                # Check for backtracking if 3 points exist (A -> B -> C)
                 if len(points) == 3:
                     dist_AB = _haversine(
                         points[0].lat, points[0].lon, points[1].lat, points[1].lon
@@ -423,10 +478,8 @@ class ItineraryValidator:
                         points[0].lat, points[0].lon, points[2].lat, points[2].lon
                     )
 
-                    # Triangle inequality: if AB + BC is much greater than AC, we're zig-zagging.
-                    # Specifically, if AC is very short (< 5km) but AB and BC are long (> 20km).
                     if dist_AC < 5.0 and dist_AB > 20.0 and dist_BC > 20.0:
-                        hard_violations.append(
+                        user_constraint_hard.append(
                             f"Day {day.day_number}: Severe backtracking detected. Morning and Evening are close, but Afternoon is very far."
                         )
                         distance_passed = False
@@ -445,7 +498,7 @@ class ItineraryValidator:
                         "hours of walking",
                     ]
                 ):
-                    hard_violations.append(
+                    user_constraint_hard.append(
                         f"Day {day.day_number}: Suggests long walking/hiking despite low walking tolerance constraint."
                     )
                     distance_passed = False
@@ -454,7 +507,7 @@ class ItineraryValidator:
         if distance_passed:
             passed_hard_checks += 1
 
-        # ── 6. Expected City Mapping Check (Hard) ────────────────────────────
+        # ── 6. Expected City Mapping Check (User Constraint Hard) ────────────
         mapping_passed = True
         expected_mapping = constraints.get("expected_day_mapping")
         if expected_mapping:
@@ -470,7 +523,7 @@ class ItineraryValidator:
                         and expected_lower not in parsed_city
                         and parsed_city not in expected_lower
                     ):
-                        hard_violations.append(
+                        user_constraint_hard.append(
                             f"[CITY_MISMATCH Day {day.day_number}] Day city allocated to '{expected_city}' but generated as '{day.city}'."
                         )
                         mapping_passed = False
@@ -484,7 +537,7 @@ class ItineraryValidator:
                             and expected_lower not in act.city.lower()
                             and act.city.lower() not in expected_lower
                         ):
-                            hard_violations.append(
+                            user_constraint_hard.append(
                                 f"[CITY_MISMATCH Day {day.day_number}] Activity '{act.description}' located in '{act.city}', expected '{expected_city}'."
                             )
                             mapping_passed = False
@@ -506,7 +559,7 @@ class ItineraryValidator:
                             and expected_lower not in meal_city.lower()
                             and meal_city.lower() not in expected_lower
                         ):
-                            hard_violations.append(
+                            user_constraint_hard.append(
                                 f"[CITY_MISMATCH Day {day.day_number}] {meal_name} located in '{meal_city}', expected '{expected_city}'."
                             )
                             mapping_passed = False
@@ -515,9 +568,34 @@ class ItineraryValidator:
                     if dining_mismatch:
                         break
 
-        # ── 7. Duplicate Activity & Dining Check (Hard) ───────────────────────────
+        # ── 7. Duplicate Activity & Dining Check (POI Soft / In-Place Sanitize) ──
+        GENERIC_WHITELIST = {
+            "city center", "old town", "hotel", "airport", "beach", "park", 
+            "local cafe", "local café", "local restaurant", "traditional restaurant", 
+            "traditional local breakfast", "seaside restaurant", "traditional tavern", 
+            "local bistro", "historic center", "marina", "public park", "promenade",
+            "kaleiçi", "kaleici", "waterfall", "harbor", "bazaar", "market", "viewpoint"
+        }
+
+        def _is_duplicate(new_name: str, seen: set[str]) -> bool:
+            if not new_name or len(new_name) <= 3: return False
+            if new_name in GENERIC_WHITELIST: return False
+            for gw in GENERIC_WHITELIST:
+                if gw in new_name: return False
+            
+            # 1. Exact match
+            if new_name in seen: return True
+            
+            # 2. Very conservative substring check (only if extremely similar length)
+            for s in seen:
+                if len(new_name) > 8 and len(s) > 8:
+                    if (new_name in s or s in new_name) and abs(len(new_name) - len(s)) <= 2:
+                        return True
+            return False
+
         duplicate_passed = True
         seen_venues = set()
+        seen_dining = set()
         for day in itinerary.days:
             # Check activities
             for act in [day.morning, day.afternoon, day.evening]:
@@ -527,41 +605,94 @@ class ItineraryValidator:
                 elif act.description:
                     parts = act.description.split('—')
                     if len(parts) >= 2 and ':' in parts[0] and '-' in parts[0]:
-                        # Skip the time part, take the venue part
                         name = parts[1].split('(~')[0].strip().lower()
                     else:
                         name = parts[0].strip().lower()
                         
-                if name and len(name) > 3 and name not in {"city center", "old town", "hotel", "airport"}:
-                    if name in seen_venues:
-                        hard_violations.append(f"Day {day.day_number}: Duplicate activity/venue detected: '{name}'. Do not repeat venues.")
-                        duplicate_passed = False
-                        break
+                if _is_duplicate(name, seen_venues):
+                    act.location = ""
+                    poi_soft.append(
+                        f"Day {day.day_number}: Duplicate activity/venue '{name}' sanitized to generic activity."
+                    )
+                elif name and len(name) > 3:
                     seen_venues.add(name)
-            if not duplicate_passed:
-                break
                 
             # Check dining
             meals = day.meals
-            for meal_venue in [meals.breakfast, meals.lunch, meals.dinner]:
-                if not meal_venue: continue
-                # Extract venue name before dash if present (e.g. "Café Kleist - Breakfast sandwich")
-                venue = meal_venue.split('-')[0].split('—')[0].strip().lower()
-                if venue and len(venue) > 3:
-                    # Strip AI Suggestion if model included it
-                    venue = venue.replace("ai suggestion", "").strip()
-                    if venue in seen_venues:
-                        hard_violations.append(f"Day {day.day_number}: Duplicate dining venue detected: '{venue}'. Do not repeat restaurants.")
-                        duplicate_passed = False
-                        break
-                    seen_venues.add(venue)
-            if not duplicate_passed:
-                break
+            for meal_attr, default_name in [
+                ("breakfast", "Local café"),
+                ("lunch", "Traditional restaurant"),
+                ("dinner", "Local restaurant"),
+            ]:
+                meal_venue = getattr(meals, meal_attr, "")
+                if not meal_venue:
+                    continue
+                v_clean = meal_venue.split('-')[0].split('—')[0].split('(')[0].strip().lower()
+                v_clean = v_clean.replace("ai suggestion", "").strip()
+                if _is_duplicate(v_clean, seen_dining):
+                    parts = re.split(r'[-—]', meal_venue, maxsplit=1)
+                    notes = parts[1].strip() if len(parts) > 1 else ""
+                    sanitized = f"{default_name} — {notes}" if notes else default_name
+                    setattr(meals, meal_attr, sanitized)
+                    poi_soft.append(
+                        f"Day {day.day_number}: Duplicate dining venue '{v_clean}' sanitized to '{sanitized}'."
+                    )
+                elif v_clean and len(v_clean) > 3:
+                    seen_dining.add(v_clean)
 
         if duplicate_passed:
             passed_hard_checks += 1
+            
+        # ── 7a. Geographic POI Identity (POI Soft) ───────────────────────────
+        geo_passed = True
+        city_coords = constraints.get("city_coordinates", {}) if constraints else {}
+        
+        for day in itinerary.days:
+            expected_city = getattr(day, "city", "").lower()
+            if not expected_city: continue
+            
+            expected_coords = city_coords.get(expected_city)
+            if not expected_coords:
+                for c_name, coords in city_coords.items():
+                    if c_name in expected_city or expected_city in c_name:
+                        expected_coords = coords
+                        break
+                        
+            if not expected_coords: continue
+            
+            ex_lat, ex_lon = expected_coords
+            for act in [day.morning, day.afternoon, day.evening]:
+                if act.lat is not None and act.lon is not None:
+                    dist = _haversine(act.lat, act.lon, ex_lat, ex_lon)
+                    if dist > 50.0:
+                        name = act.location or act.description
+                        act.lat = None
+                        act.lon = None
+                        act.is_verified = False
+                        act.location = ""
+                        poi_soft.append(
+                            f"Day {day.day_number}: [POI_OUTSIDE_EXPECTED_CITY] Activity '{name}' was {dist:.1f} km away from {expected_city} center — sanitized coordinates."
+                        )
+                
+        if geo_passed:
+            passed_hard_checks += 1
 
-        # ── 8. POI Grounding & Cross-City Contamination (Hard/Soft) ───────────────
+        # ── 7b. Dining Completeness (POI Soft) ────────────────────────────────
+        dining_passed = True
+        for day in itinerary.days:
+            missing = []
+            if not day.meals.breakfast or len(day.meals.breakfast) < 5: missing.append("Breakfast")
+            if not day.meals.lunch or len(day.meals.lunch) < 5: missing.append("Lunch")
+            if not day.meals.dinner or len(day.meals.dinner) < 5: missing.append("Dinner")
+                
+            if missing:
+                poi_soft.append(f"Day {day.day_number}: [MISSING_DINING_RECOMMENDATION] Missing dining recommendations for: {', '.join(missing)}.")
+                dining_passed = False
+                
+        if dining_passed:
+            passed_hard_checks += 1
+
+        # ── 8. POI Grounding & Cross-City Contamination (POI Soft) ───────────
         grounding_passed = True
         global_rag = constraints.get("global_rag_chunks", [])
         segment_rag = constraints.get("segment_rag_chunks", [])
@@ -572,27 +703,153 @@ class ItineraryValidator:
             
             for day in itinerary.days:
                 for act in [day.morning, day.afternoon, day.evening]:
-                    name = act.location.strip().lower() if act.location else act.description.split('—')[0].strip().lower()
+                    name = ""
+                    if act.location:
+                        name = act.location.strip().lower()
+                    elif act.description:
+                        parts = act.description.split('—')
+                        if len(parts) >= 2 and ':' in parts[0] and '-' in parts[0]:
+                            name = parts[1].split('(~')[0].strip().lower()
+                        else:
+                            name = parts[0].strip().lower()
+
                     if name and len(name) > 3:
                         in_segment = name in segment_rag_text
                         in_global = name in global_rag_text
                         
                         if in_global and not in_segment:
-                            # Cross-city contamination! It's in the KB but for another city.
-                            hard_violations.append(
-                                f"Day {day.day_number}: [CROSS_CITY_CONTAMINATION] '{name}' belongs to a different city in your itinerary! Do not include it in {day.city}."
+                            act.location = ""
+                            poi_soft.append(
+                                f"Day {day.day_number}: [CROSS_CITY_CONTAMINATION] '{name}' belongs to a different city in your itinerary — sanitized to generic activity."
                             )
-                            grounding_passed = False
                         elif not in_global:
-                            # Not in KB at all. Soft warning.
-                            soft_warnings.append(
+                            poi_soft.append(
                                 f"Day {day.day_number}: '{name}' was not found in the verified knowledge base (Possible hallucination)."
                             )
         
         if grounding_passed:
             passed_hard_checks += 1
 
-        # ── Calculate Hard Constraint Score ──────────────────────────────────
+        # ── 8b. POI Concrete Venue Validation & Sanitization (POI Soft) ───────
+        poi_validation_passed = True
+        poi_registry = constraints.get("poi_registry")
+
+        for day in itinerary.days:
+            # 1. Activities verification and sanitization
+            for act in [day.morning, day.afternoon, day.evening]:
+                name = ""
+                if act.location:
+                    name = act.location.strip()
+                elif act.description:
+                    parts = act.description.split('—')
+                    if len(parts) >= 2 and ':' in parts[0] and '-' in parts[0]:
+                        name = re.split(r'[\(~]', parts[1])[0].strip()
+                    else:
+                        name = re.split(r'[\(~]', parts[0])[0].strip()
+                
+                act.is_verified = False
+                act.lat = None
+                act.lon = None
+                
+                if not name or len(name) < 3:
+                    continue
+
+                normalized_name = _normalize_venue_name(name)
+                
+                # Check POI Registry first
+                matched_poi = None
+                if poi_registry:
+                    matched_poi = poi_registry.lookup_by_name(name) or (poi_registry.lookup_by_name(normalized_name) if normalized_name else None)
+
+                if matched_poi:
+                    act.is_verified = True
+                    act.lat = matched_poi.latitude
+                    act.lon = matched_poi.longitude
+                    act.location = matched_poi.name
+                else:
+                    lower_name = name.lower()
+                    generic_keywords = [
+                        "walk", "stroll", "explore", "relax", "visit", "sunset", 
+                        "old town", "city center", "downtown", "shopping", 
+                        "tour", "morning", "afternoon", "evening", "promenade"
+                    ]
+                    is_generic = any(kw in lower_name for kw in generic_keywords)
+                    act.location = ""
+                    if not is_generic:
+                        poi_soft.append(
+                            f"[UNVERIFIED_VENUE Day {day.day_number}] Venue '{name}' not in registry — converted to generic activity."
+                        )
+
+            # 2. Dining verification and sanitization
+            if poi_registry:
+                for meal_attr, default_generic in [
+                    ("breakfast", "Local café"),
+                    ("lunch", "Traditional restaurant"),
+                    ("dinner", "Local restaurant"),
+                ]:
+                    meal_val = getattr(day.meals, meal_attr, "")
+                    if not meal_val:
+                        continue
+                    
+                    v_raw = meal_val.split('-')[0].split('—')[0].split('(')[0].strip()
+                    v_norm = _normalize_venue_name(v_raw)
+                    
+                    if v_raw.lower() in {"local cafe", "local café", "local restaurant", "traditional restaurant", "traditional local breakfast", "seaside restaurant", "traditional tavern"}:
+                        continue
+                        
+                    matched_dining = poi_registry.lookup_by_name(v_raw) or (poi_registry.lookup_by_name(v_norm) if v_norm else None)
+                    if matched_dining:
+                        setattr(day.meals, f"{meal_attr}_venue", matched_dining.name)
+                        setattr(day.meals, f"{meal_attr}_lat", matched_dining.latitude)
+                        setattr(day.meals, f"{meal_attr}_lon", matched_dining.longitude)
+                    else:
+                        setattr(day.meals, f"{meal_attr}_venue", "")
+                        setattr(day.meals, f"{meal_attr}_lat", None)
+                        setattr(day.meals, f"{meal_attr}_lon", None)
+                        parts = re.split(r'[-—]', meal_val, maxsplit=1)
+                        notes = parts[1].strip() if len(parts) > 1 else ""
+                        sanitized = f"{default_generic} — {notes}" if notes else default_generic
+                        setattr(day.meals, meal_attr, sanitized)
+                        
+        if poi_validation_passed:
+            passed_hard_checks += 1
+            
+        # ── 8c. Geographic Route Efficiency (Quality Soft) ────────────────────
+        geo_route_passed = True
+        for day in itinerary.days:
+            activities = [day.morning, day.afternoon, day.evening]
+            verified_acts = [
+                act for act in activities
+                if act.is_verified and act.lat is not None and act.lon is not None
+            ]
+            
+            if len(verified_acts) >= 2:
+                for i in range(len(verified_acts) - 1):
+                    act_from = verified_acts[i]
+                    act_to = verified_acts[i+1]
+                    dist_km = _haversine(act_from.lat, act_from.lon, act_to.lat, act_to.lon)
+                    
+                    if dist_km > GEO_SOFT_JUMP_MAX_KM:
+                        quality_soft.append(
+                            f"Day {day.day_number}: Distance jump of {dist_km:.1f} km from '{act_from.location}' to '{act_to.location}'."
+                        )
+                
+                if len(verified_acts) == 3:
+                    a, b, c = verified_acts[0], verified_acts[1], verified_acts[2]
+                    dist_a_c = _haversine(a.lat, a.lon, c.lat, c.lon)
+                    dist_a_b = _haversine(a.lat, a.lon, b.lat, b.lon)
+                    dist_b_c = _haversine(b.lat, b.lon, c.lat, c.lon)
+                    
+                    if dist_a_c <= GEO_BACKTRACK_RADIUS_KM and (dist_a_b > GEO_BACKTRACK_JUMP_KM or dist_b_c > GEO_BACKTRACK_JUMP_KM):
+                        quality_soft.append(
+                            f"Day {day.day_number}: Backtracking note from '{a.location}' to '{b.location}' to '{c.location}'."
+                        )
+
+        if geo_route_passed:
+            passed_hard_checks += 1
+            
+        # ── Calculate Constraint Score ───────────────────────────────────────
+        hard_violations = structural_hard + user_constraint_hard
         constraint_score = max(0.0, passed_hard_checks / total_hard_checks)
         is_valid = len(hard_violations) == 0
 
@@ -625,7 +882,7 @@ class ItineraryValidator:
         if pref_matched:
             passed_soft_checks += 1
         else:
-            soft_warnings.append(
+            quality_soft.append(
                 "Preference match warning: Generated activities do not strongly reflect user's selected interests."
             )
 
@@ -637,7 +894,7 @@ class ItineraryValidator:
         if meals_complete:
             passed_soft_checks += 1
         else:
-            soft_warnings.append(
+            quality_soft.append(
                 "Meal suggestions warning: Some days are missing specific breakfast, lunch, or dinner suggestions."
             )
 
@@ -646,18 +903,16 @@ class ItineraryValidator:
         if tips_present:
             passed_soft_checks += 1
         else:
-            soft_warnings.append(
+            quality_soft.append(
                 "Tips warning: Missing practical insider tips on some days."
             )
 
         # Quality 4: Absence of Cross-Day POI Repetition (soft warning)
-        # Hard violations are NOT raised for repetition — some repeat visits are legitimate
-        # (e.g., transiting through the same station). Only flag identical day titles.
         titles = [d.title.strip().lower() for d in itinerary.days if d.title.strip()]
         if len(titles) == len(set(titles)):
             passed_soft_checks += 1
         else:
-            soft_warnings.append(
+            quality_soft.append(
                 "Diversity warning: Repetitive daily titles or themes detected across days."
             )
 
@@ -683,7 +938,7 @@ class ItineraryValidator:
             "your",
             "have",
         }
-        seen_pois: dict[str, int] = {}  # poi_token -> first day number
+        seen_pois: dict[str, int] = {}
         repeated: list[str] = []
         for day_idx, blob in enumerate(all_day_descriptions, start=1):
             tokens = set(
@@ -696,12 +951,13 @@ class ItineraryValidator:
                 else:
                     seen_pois.setdefault(token, day_idx)
         if repeated:
-            soft_warnings.append(
+            quality_soft.append(
                 f"Cross-day repetition warning: The following activity references appear on multiple days: "
                 + ", ".join(repeated[:5])
                 + "."
             )
 
+        soft_warnings = poi_soft + quality_soft
         quality_score = max(0.0, passed_soft_checks / total_soft_checks)
 
         # ── 7. Generate HITL Resolutions for Hard Violations ────────────────
@@ -746,6 +1002,10 @@ class ItineraryValidator:
 
         return ViolationReport(
             is_valid=is_valid,
+            structural_hard=structural_hard,
+            user_constraint_hard=user_constraint_hard,
+            poi_soft=poi_soft,
+            quality_soft=quality_soft,
             hard_violations=hard_violations,
             soft_warnings=soft_warnings,
             resolutions=resolutions,

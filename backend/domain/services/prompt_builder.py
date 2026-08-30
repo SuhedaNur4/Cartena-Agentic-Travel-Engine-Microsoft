@@ -18,10 +18,28 @@ logger = logging.getLogger(__name__)
 # ── Prompt template ────────────────────────────────────────────────────────────
 
 _SYSTEM_PROMPT = """\
-You are Cartena, a professional travel itinerary writer. Your task is to write structured day-by-day travel plans.
+You are Cartena, an expert travel itinerary planner. Your task is to write high-quality, structured day-by-day travel plans.
+
+[GROUNDING & PLANNING RULES]
+- Focus strictly on generating the requested day-by-day travel plan.
+- MANDATORY COMPLETION & ZERO-REFUSAL: You MUST ALWAYS generate the full structured day-by-day travel plan for the requested destination and duration. NEVER refuse, apologize, or state that you lack information or data. Even if database venues are minimal or not provided, utilize your internal geographic knowledge of the destination (e.g., scenic coastal walks, harbors, Old Town, beaches, viewpoints, regional culinary specialties) to create a rich, structured plan.
+- LANGUAGE REQUIREMENT: ALL place names, restaurant names, activity titles, and descriptions MUST be written in ENGLISH / Latin script (e.g., use English translations or Romanized names like 'Mount Atago', 'Kaş Harbor', 'Kaputaş Beach', 'Antiphellos Ancient Theatre'). NEVER output raw non-Latin scripts (such as Japanese Kanji/Kana, Chinese Hanzi, Cyrillic, or Arabic characters) in place names or descriptions.
+- ENTITY INTEGRITY: ONLY recommend genuine, visitable physical attractions (museums, viewpoints, castles, ancient ruins, national parks, beaches, botanical gardens). NEVER treat individual persons, folk singers, politicians, or busts/statues as ancient cities, ruins, or museums.
+- MANDATORY POI GROUNDING: You MUST prioritize and select your Morning, Afternoon, and Evening activities directly from the verified [ACTIVITIES] list provided in the context for that day. For Breakfast, Lunch, and Dinner, select from the verified [DINING] list. Use the exact venue names as listed. Do not invent unverified venue names or substitute cafes into daytime activity slots.
+- ACTIVITIES vs. DINING SEPARATION: Main activity slots (Morning, Afternoon, Evening) are strictly for sightseeing, cultural monuments, heritage walks, beaches, viewpoints, nature, and exploration. Cafes, restaurants, bakeries, bars, and meyhanes belong STRICTLY under Dining (Breakfast, Lunch, Dinner).
+- INTEREST REPRESENTATION & BALANCE: When multiple interests are selected (e.g. 'food' and 'culture'), distribute culture/nature/sightseeing to Morning/Afternoon/Evening activities, and culinary discoveries to Breakfast/Lunch/Dinner. If the verified [ACTIVITIES] list has fewer items than required for the daily slots, recommend well-known public geographic landmarks or viewpoints of the destination, prioritizing all verified POIs first. Do NOT replace missing cultural activities with cafes.
+- DINING QUALITY: NEVER recommend fast food chains (McDonald's, KFC, Burger King, Subway, Simit Sarayı). ONLY recommend authentic, distinct local culinary venues, traditional eateries, seafood bistros, and specialty cafes reflecting the destination's food culture. If no specific venue is listed, name an authentic local culinary specialty dish and neighborhood (e.g., 'Traditional Lycian Seafood & Meze Bistro in Old Town').
+- VENUE UNIQUENESS & DIVERSITY: Ensure rich variety across activities and dining. NEVER repeat the same venue name or duplicate an attraction as a dining place within the same day.
+- PRICE & COST ESTIMATION:
+  - All price estimates must be in USD and clearly indicate estimated cost (e.g., '~$15' or '(Free)' or '~$10-$20/person').
+  - Activity/Admission: State admission fee (e.g., '(Free)' or '(~$10)'). For public beaches, historic streets, harbor walks, viewpoints, or parks with no admission fee, write '(Free)'. Do not fabricate fake admission fees for free public landmarks.
+  - Dining: State estimated meal cost range per person (e.g., 'Breakfast: Local bakery — Fresh simit & tea (~$3-$5/person)', 'Lunch: Traditional eatery — Meze & pide (~$10-$15/person)', 'Dinner: Coastal bistro — Grilled seafood (~$20-$30/person)').
+  - Bounded by user budget: Budget (Free-$10 activities, $3-$15/person meals), Medium (Free-$25 activities, $10-$30/person meals), Luxury ($20-$100+ activities, $35-$100+/person dining).
+- Use the verified venues provided in the context for activities and dining whenever available.
+- Do not output coordinates or distances.
 
 [STRICT OUTPUT FORMAT — FOLLOW EXACTLY]
-- Start immediately with "Day 1: ". No preamble, no introduction.
+- Start immediately with "Day 1: " (or the first requested day). No conversational preamble, apologies, refusal statements, or meta-commentary.
 - Each day uses this exact structure:
   Day N: [Title]
   City: [city name]
@@ -32,13 +50,12 @@ You are Cartena, a professional travel itinerary writer. Your task is to write s
   Evening:
     HH:MM - HH:MM — [Place name] (~Xh, ~price) — [one sentence]
   Local Transport: [brief note]
-  Breakfast: [Name (Area) — food, ~price]
-  Lunch: [Name (Area) — food, ~price]
-  Dinner: [Name (Area) — food, ~price]
+  Breakfast: [Name (Area) — food, ~price/person]
+  Lunch: [Name (Area) — food, ~price/person]
+  Dinner: [Name (Area) — food, ~price/person]
   Tips:
   - [one practical tip]
 - Write exactly the number of days requested. Do not stop early.
-- Each day's activities must be in the assigned city for that day.
 - Keep each activity description to one short sentence.
 """
 
@@ -62,6 +79,7 @@ Please keep this budget in mind when recommending places.
 {knowledge_header}
 {rag_context}
 {online_context_block}
+{poi_context_block}
 {city_transport_block}
 
 Please generate a {duration_days}-day itinerary for {destination} using exactly this format:
@@ -76,23 +94,26 @@ Use this information ONLY if it is highly relevant to the user's interests. Do n
 _OFF_TOPIC_HEADER = """\
 Our curated knowledge base has no entries for {destination}.
 The notes below are examples from OTHER destinations and are NOT about {destination}.
-Use them ONLY as a style reference for tone and level of detail.
-DO NOT state any of these facts as if they applied to {destination}."""
+Use them ONLY as a style reference for tone and level of detail."""
 
 _NO_KNOWLEDGE_HEADER = """\
 No specific local knowledge is available for {destination} in our curated knowledge base.
-Use your best general knowledge, and prefer concrete, verifiable specifics over generic filler."""
+Use your comprehensive geographic knowledge of {destination} to craft a vivid, structured day-by-day travel plan with concrete, visitable highlights."""
 
 
 def build(
     request: TripRequest,
     rag_chunks: list[str],
     online_context: list[str] | None = None,
+    poi_context: list[str] | None = None,
+    daily_poi_context: dict[int, list[str]] | None = None,
+    daily_dining_context: dict[int, list[str]] | None = None,
     chunks_are_off_topic: bool = False,
     target_days: list[int] | None = None,
     user_replan_reason: str = "",
     city_transport_facts: list | None = None,
     day_to_city: dict[int, str] | None = None,
+    target_city: str = "",
     is_repair: bool = False,
 ) -> tuple[str, str]:
     """
@@ -103,7 +124,7 @@ def build(
     """
     t0 = time.monotonic()
 
-    dest_str = ", ".join(request.destinations)
+    dest_str = target_city if target_city else ", ".join(request.destinations)
     if not rag_chunks:
         knowledge_header = _NO_KNOWLEDGE_HEADER.format(destination=dest_str)
         rag_context = ""
@@ -126,6 +147,45 @@ def build(
             f"\n[LIVE CONTEXT]\n"
             f"Current real-world information for {dest_str}:\n{items}\n"
         )
+
+    poi_context_block = ""
+    if (daily_poi_context or daily_dining_context) and target_days:
+        poi_context_block = (
+            f"\n[VERIFIED VENUES (POIs) BY DAY]\n"
+            f"The following real-world venues were retrieved from maps data for {dest_str}.\n"
+            f"RULES:\n"
+            f"1. For Morning/Afternoon/Evening: prioritize selecting from [ACTIVITIES] list for that day. Never use cafes/restaurants for main activities.\n"
+            f"2. For Breakfast/Lunch/Dinner: prioritize selecting from [DINING] list for that day.\n"
+            f"3. If specific database venues are limited for an interest (e.g. culture/nature), recommend prominent genuine landmarks, scenic coastal viewpoints, beaches, old town districts, traditional architecture, or authentic regional dining in {dest_str}.\n"
+            f"4. FULL DAY GUARANTEE: You MUST generate EVERY day with Morning, Afternoon, Evening, Breakfast, Lunch, Dinner, Local Transport, and Tips. Never produce an empty day or refuse to generate.\n"
+            f"5. Do NOT generate or guess coordinates (lat/lon). Coordinates are assigned by Python, not you.\n"
+        )
+        for day_num in target_days:
+            poi_context_block += f"\n--- DAY {day_num} RECOMMENDED VENUES ---\n"
+            
+            poi_context_block += "[ACTIVITIES — use these for Morning/Afternoon/Evening]\n"
+            if daily_poi_context and day_num in daily_poi_context and daily_poi_context[day_num]:
+                poi_context_block += "\n".join(daily_poi_context[day_num]) + "\n\n"
+            else:
+                poi_context_block += f"Recommend prominent landmarks, scenic viewpoints, historic districts, traditional architecture, or public walks in {dest_str}.\n\n"
+                
+            poi_context_block += "[DINING — use these for Breakfast/Lunch/Dinner]\n"
+            if daily_dining_context and day_num in daily_dining_context and daily_dining_context[day_num]:
+                poi_context_block += "\n".join(daily_dining_context[day_num]) + "\n"
+            else:
+                poi_context_block += f"Recommend authentic local culinary specialties and traditional eateries in {dest_str}.\n"
+    elif poi_context:
+        items = "\n".join(poi_context)
+        poi_context_block = (
+            f"\n[VERIFIED VENUES (POIs)]\n"
+            f"The following real-world venues were retrieved from maps data for {dest_str}.\n"
+            f"RULES:\n"
+            f"1. Prioritize selecting from verified activities for daytime slots and verified dining for meal slots.\n"
+            f"2. If a slot is not covered in this list, recommend well-known landmarks or authentic local specialties in {dest_str}.\n"
+            f"3. Do NOT generate, guess, or fabricate coordinates (lat/lon).\n"
+            f"{items}\n"
+        )
+
 
     interests_str = ", ".join(i.value for i in request.interests)
 
@@ -216,7 +276,7 @@ def build(
         city_transport_block = build_city_transport_context(city_transport_facts)
 
     user_prompt = _USER_TEMPLATE.format(
-        destination=", ".join(request.destinations),
+        destination=dest_str,
         duration_days=duration_for_prompt,
         budget=request.budget.value,
         interests=interests_str,
@@ -224,6 +284,7 @@ def build(
         knowledge_header=knowledge_header,
         rag_context=rag_context,
         online_context_block=online_context_block,
+        poi_context_block=poi_context_block,
         city_transport_block=city_transport_block,
         skeleton_block=skeleton_block,
         budget_guidance=budget_guidance,
@@ -288,11 +349,11 @@ def get_skeleton(
 
     for day_num in days_to_generate:
         city_name = (
-            day_to_city.get(day_num, "[City name for this day]")
+            day_to_city.get(day_num, "the city")
             if day_to_city
-            else "[City name for this day]"
+            else "the city"
         )
-        lines.append(f"Day {day_num}: [Title of Day {day_num} in {city_name}]")
+        lines.append(f"Day {day_num}: {city_name} Highlights & Cultural Discovery")
         lines.append(f"City: {city_name}")
         lines.append("Morning:")
         lines.append(
