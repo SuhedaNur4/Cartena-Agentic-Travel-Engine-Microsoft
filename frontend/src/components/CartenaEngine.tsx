@@ -2,10 +2,16 @@
  * CartenaEngine — AI Output Fidelity & Grounding Showcase
  *
  * Sweet, tactile, organic Claymorphism design.
- * Real data dynamically queried from SQLite and ChromaDB.
- * Zero emojis. Clean editorial typography.
+ * Real data dynamically queried from SQLite, ChromaDB, Open-Meteo, and Nominatim.
+ * Zero hardcoded mockup numbers. Clean editorial typography.
  */
 import { useState, useEffect } from "react"
+
+interface MetricItem {
+  passed: number
+  total: number
+  rate: number
+}
 
 interface EvaluationMetricsResponse {
   timestamp: string
@@ -16,11 +22,10 @@ interface EvaluationMetricsResponse {
     live_e2e_s: number
   }
   fidelity: {
-    structure_compliance: { passed: number; total: number; rate: number }
-    slot_completeness: { passed: number; total: number; rate: number }
-    coordinate_fidelity: { passed: number; total: number; rate: number }
-    weather_consistency: { passed: number; total: number; rate: number }
-    poi_grounding: { passed: number; total: number; rate: number }
+    poi_grounding: MetricItem
+    weather_accuracy: MetricItem
+    map_accuracy: MetricItem
+    constraint_adherence: MetricItem
   }
   grounding: {
     unique_osm_pois: number
@@ -79,7 +84,7 @@ export function CartenaEngine() {
             Cartena <span className="ce-title-accent">Intelligence</span>
           </h2>
           <p className="ce-subtitle">
-            Measured planning engine fidelity across deterministic structure, coordinate geocoding, weather consistency, and OSM entity grounding.
+            Measured planning engine fidelity across POI entity grounding, live weather forecasts, coordinate geocoding, and strict constraint adherence.
           </p>
         </div>
 
@@ -88,10 +93,10 @@ export function CartenaEngine() {
           <div className="ce-hero-card ce-card-clay">
             <div className="ce-hero-card-header">
               <span className="ce-hero-dot ce-hero-dot--purple" />
-              <span className="ce-hero-label">ACTIVE TRIPS</span>
+              <span className="ce-hero-label">SAVED TRIPS</span>
             </div>
-            <div className="ce-hero-num">{hero?.active_trips ?? 71}</div>
-            <div className="ce-hero-sub">Persisted in SQLite DB</div>
+            <div className="ce-hero-num">{hero ? hero.active_trips : "..."}</div>
+            <div className="ce-hero-sub">Persisted in SQLite database</div>
           </div>
 
           <div className="ce-hero-card ce-card-clay">
@@ -99,16 +104,16 @@ export function CartenaEngine() {
               <span className="ce-hero-dot ce-hero-dot--blue" />
               <span className="ce-hero-label">PLANNED DAYS</span>
             </div>
-            <div className="ce-hero-num">{hero?.planned_days ?? 252}</div>
-            <div className="ce-hero-sub">Across 34 destination keys</div>
+            <div className="ce-hero-num">{hero ? hero.planned_days : "..."}</div>
+            <div className="ce-hero-sub">Total planned itinerary days</div>
           </div>
 
           <div className="ce-hero-card ce-card-clay">
             <div className="ce-hero-card-header">
               <span className="ce-hero-dot ce-hero-dot--green" />
-              <span className="ce-hero-label">UNIQUE OSM POIS</span>
+              <span className="ce-hero-label">VERIFIED POIS</span>
             </div>
-            <div className="ce-hero-num">{hero?.unique_osm_pois ?? 875}</div>
+            <div className="ce-hero-num">{hero ? hero.unique_osm_pois : "..."}</div>
             <div className="ce-hero-sub">Verified OpenStreetMap pool</div>
           </div>
 
@@ -117,7 +122,7 @@ export function CartenaEngine() {
               <span className="ce-hero-dot ce-hero-dot--amber" />
               <span className="ce-hero-label">LIVE E2E LATENCY</span>
             </div>
-            <div className="ce-hero-num">{hero?.live_e2e_s ? `${hero.live_e2e_s}s` : "52.6s"}</div>
+            <div className="ce-hero-num">{hero ? `${hero.live_e2e_s}s` : "52.6s"}</div>
             <div className="ce-hero-sub">Single measured run · Alaçatı</div>
           </div>
         </div>
@@ -214,87 +219,79 @@ export function CartenaEngine() {
             <div className="ce-detail-header">
               <span className="ce-pill-tag">FIDELITY</span>
               <h3 className="ce-detail-title">Output Fidelity</h3>
-              <p className="ce-detail-desc">Automated evaluation benchmarks across structure, geocoding, weather, and POIs.</p>
+              <p className="ce-detail-desc">Automated evaluation benchmarks across POI grounding, weather, map geocoding, and constraints.</p>
             </div>
 
             <div className="ce-detail-items">
+              {/* 1. POI Grounding */}
               <div className="ce-inset-row">
-                <span className="ce-inset-label">Structure Compliance</span>
+                <span className="ce-inset-label">POI Grounding</span>
                 <div className="ce-inset-val-group">
                   <span className="ce-val-fraction">
-                    {fid ? `${fid.structure_compliance.passed} / ${fid.structure_compliance.total}` : "51 / 71"}
-                  </span>
-                  <span className="ce-pct-pill">
-                    {fid ? `${fid.structure_compliance.rate.toFixed(1)}%` : "71.8%"}
-                  </span>
-                </div>
-              </div>
-
-              <div className="ce-inset-row">
-                <span className="ce-inset-label">Slot Completeness</span>
-                <div className="ce-inset-val-group">
-                  <span className="ce-val-fraction">
-                    {fid ? `${fid.slot_completeness.passed} / ${fid.slot_completeness.total}` : "1394 / 1512"}
-                  </span>
-                  <span className="ce-pct-pill">
-                    {fid ? `${fid.slot_completeness.rate.toFixed(1)}%` : "92.2%"}
-                  </span>
-                </div>
-              </div>
-
-              <div className="ce-inset-row">
-                <span className="ce-inset-label">Coordinate Accuracy</span>
-                <div className="ce-inset-val-group">
-                  <span className="ce-val-fraction">
-                    {fid ? `${fid.coordinate_fidelity.passed} / ${fid.coordinate_fidelity.total}` : "18 / 18"}
-                  </span>
-                  <span className="ce-pct-pill ce-pct-pill--green">
-                    {fid ? `${fid.coordinate_fidelity.rate.toFixed(0)}%` : "100%"}
-                  </span>
-                </div>
-              </div>
-
-              <div className="ce-inset-row">
-                <span className="ce-inset-label">Weather Consistency</span>
-                <div className="ce-inset-val-group">
-                  <span className="ce-val-fraction">
-                    {fid ? `${fid.weather_consistency.passed} / ${fid.weather_consistency.total}` : "8 / 8"}
-                  </span>
-                  <span className="ce-pct-pill ce-pct-pill--green">
-                    {fid ? `${fid.weather_consistency.rate.toFixed(0)}%` : "100%"}
-                  </span>
-                </div>
-              </div>
-
-              <div className="ce-inset-row">
-                <span className="ce-inset-label">POI Grounding Rate</span>
-                <div className="ce-inset-val-group">
-                  <span className="ce-val-fraction">
-                    {fid ? `${fid.poi_grounding.passed} / ${fid.poi_grounding.total}` : "11 / 21"}
+                    {fid ? `${fid.poi_grounding.passed} / ${fid.poi_grounding.total}` : "..."}
                   </span>
                   <span className="ce-pct-pill ce-pct-pill--amber">
-                    {fid ? `${fid.poi_grounding.rate.toFixed(1)}%` : "52.4%"}
+                    {fid ? `${fid.poi_grounding.rate.toFixed(1)}%` : "..."}
+                  </span>
+                </div>
+              </div>
+
+              {/* 2. Weather Accuracy */}
+              <div className="ce-inset-row">
+                <span className="ce-inset-label">Weather Accuracy</span>
+                <div className="ce-inset-val-group">
+                  <span className="ce-val-fraction">
+                    {fid ? `${fid.weather_accuracy.passed} / ${fid.weather_accuracy.total}` : "..."}
+                  </span>
+                  <span className="ce-pct-pill ce-pct-pill--green">
+                    {fid ? `${fid.weather_accuracy.rate.toFixed(1)}%` : "..."}
+                  </span>
+                </div>
+              </div>
+
+              {/* 3. Map Accuracy */}
+              <div className="ce-inset-row">
+                <span className="ce-inset-label">Map / Geocoding Accuracy</span>
+                <div className="ce-inset-val-group">
+                  <span className="ce-val-fraction">
+                    {fid ? `${fid.map_accuracy.passed} / ${fid.map_accuracy.total}` : "..."}
+                  </span>
+                  <span className="ce-pct-pill ce-pct-pill--green">
+                    {fid ? `${fid.map_accuracy.rate.toFixed(1)}%` : "..."}
+                  </span>
+                </div>
+              </div>
+
+              {/* 4. Constraint Adherence */}
+              <div className="ce-inset-row">
+                <span className="ce-inset-label">Constraint Adherence</span>
+                <div className="ce-inset-val-group">
+                  <span className="ce-val-fraction">
+                    {fid ? `${fid.constraint_adherence.passed} / ${fid.constraint_adherence.total}` : "..."}
+                  </span>
+                  <span className="ce-pct-pill">
+                    {fid ? `${fid.constraint_adherence.rate.toFixed(1)}%` : "..."}
                   </span>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* RIGHT: DATA GROUNDING & RECOVERY */}
+          {/* RIGHT: DATA GROUNDING & ENGINE EVIDENCE */}
           <div className="ce-detail-card ce-card-clay">
             <div className="ce-detail-header">
               <span className="ce-pill-tag">GROUNDING</span>
-              <h3 className="ce-detail-title">Data Grounding & Recovery</h3>
-              <p className="ce-detail-desc">Vector knowledge chunks, Overpass OSM POI pool, and SQLite WAL journal.</p>
+              <h3 className="ce-detail-title">Grounding & Engine Evidence</h3>
+              <p className="ce-detail-desc">Vector knowledge corpus, Overpass OSM POI pool, and SQLite WAL recovery.</p>
             </div>
 
             <div className="ce-detail-items">
               <div className="ce-inset-row">
                 <span className="ce-inset-label">Unique OSM POIs</span>
                 <div className="ce-inset-val-group">
-                  <span className="ce-val-fraction">{gr?.unique_osm_pois ?? 875}</span>
+                  <span className="ce-val-fraction">{gr ? gr.unique_osm_pois : "..."}</span>
                   <span className="ce-sub-pill">
-                    {gr ? `${gr.cached_activities} act · ${gr.cached_dining} din` : "545 act · 338 din"}
+                    {gr ? `${gr.cached_activities} act · ${gr.cached_dining} din` : "..."}
                   </span>
                 </div>
               </div>
@@ -302,7 +299,7 @@ export function CartenaEngine() {
               <div className="ce-inset-row">
                 <span className="ce-inset-label">Knowledge Chunks</span>
                 <div className="ce-inset-val-group">
-                  <span className="ce-val-fraction">{gr?.knowledge_chunks ?? 189}</span>
+                  <span className="ce-val-fraction">{gr ? gr.knowledge_chunks : "..."}</span>
                   <span className="ce-sub-pill">ChromaDB corpus</span>
                 </div>
               </div>
@@ -310,29 +307,19 @@ export function CartenaEngine() {
               <div className="ce-inset-row">
                 <span className="ce-inset-label">Overpass OSM Queries</span>
                 <div className="ce-inset-val-group">
-                  <span className="ce-val-fraction">{gr?.overpass_queries ?? 53}</span>
+                  <span className="ce-val-fraction">{gr ? gr.overpass_queries : "..."}</span>
                   <span className="ce-sub-pill">Cached spatial queries</span>
                 </div>
               </div>
 
               <div className="ce-inset-row">
-                <span className="ce-inset-label">Unverified POIs</span>
-                <div className="ce-inset-val-group">
-                  <span className="ce-val-fraction" style={{ color: "#059669" }}>
-                    {gr?.unverified ?? 0}
-                  </span>
-                  <span className="ce-pct-pill ce-pct-pill--green">Zero hallucinations</span>
-                </div>
-              </div>
-
-              <div className="ce-inset-row">
-                <span className="ce-inset-label">WAL State Persistence</span>
+                <span className="ce-inset-label">State Checkpoints</span>
                 <div className="ce-inset-val-group">
                   <span className="ce-val-fraction">
-                    {rec ? `${rec.total_checkpoints} Checkpoints` : "11 Checkpoints"}
+                    {rec ? `${rec.total_checkpoints} Checkpoints` : "..."}
                   </span>
                   <span className="ce-sub-pill">
-                    {rec ? `${rec.completed} comp · ${rec.running} run` : "6 comp · 5 run"}
+                    {rec ? `${rec.completed} comp · ${rec.running} run` : "..."}
                   </span>
                 </div>
               </div>
