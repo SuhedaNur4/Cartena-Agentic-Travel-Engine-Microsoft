@@ -61,5 +61,13 @@ def get_destination_resolver(request: Request):
     return _get_container(request).registry_resolver
 
 
+def get_place_resolver(request: Request):
+    return _get_container(request).place_resolver
+
+
+def get_poi_discovery(request: Request):
+    return _get_container(request).poi_discovery
+
+
 def get_delete_itinerary_use_case(request: Request) -> DeleteItineraryUseCase:
     return _get_container(request).delete_itinerary

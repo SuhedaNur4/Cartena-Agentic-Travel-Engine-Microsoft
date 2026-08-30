@@ -18,6 +18,9 @@ class ActivityBlockDTO(BaseModel):
     cost_estimate: str = ""
     reservation_needed: bool = False
     transport_suggestion: str = ""
+    is_verified: bool = False
+    lat: float | None = None
+    lon: float | None = None
 
 
 class MealSuggestionDTO(BaseModel):
@@ -54,6 +57,7 @@ class ItineraryResponseDTO(BaseModel):
     is_complete: bool
     kb_miss: bool
     is_favorite: bool
+    is_completed_trip: bool = False
     constraint_score: float = 1.0
     quality_score: float = 1.0
     travel_legs: list[TravelLegDTO] = []

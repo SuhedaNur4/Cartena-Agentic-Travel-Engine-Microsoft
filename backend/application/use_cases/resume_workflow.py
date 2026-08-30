@@ -78,6 +78,7 @@ class ResumeWorkflowUseCase:
 
             state.user_decision = user_decision
             state.workflow_status = "RUNNING"
+            state.violation_report = None
 
             yield {"type": "stage", "name": "Resuming workflow"}
 

@@ -98,6 +98,7 @@ async def test_hitl_pause_and_checkpoint(
     violation = ViolationReport(
         is_valid=False,
         severity="CRITICAL",
+        user_constraint_hard=["Budget exceeded"],
         hard_violations=["Budget exceeded"],
         resolutions=[
             ResolutionOption(
@@ -163,7 +164,7 @@ async def test_hitl_resume_and_normal_recovery(
     mock_parse.side_effect = mock_parse_func
     
     violation_with_resolution = ViolationReport(
-        is_valid=False, hard_violations=["Budget exceeded"], severity="CRITICAL",
+        is_valid=False, user_constraint_hard=["Budget exceeded"], hard_violations=["Budget exceeded"], severity="CRITICAL",
         resolutions=[ResolutionOption(id="increase_budget", label="Inc", action=ResolutionAction(type="update_budget", value="high"))]
     )
     
@@ -172,8 +173,9 @@ async def test_hitl_resume_and_normal_recovery(
     # 3. Then succeed.
     mock_validate.side_effect = [
         violation_with_resolution,  # Try 1 -> HITL triggered
-        ViolationReport(is_valid=False, hard_violations=["Some other error"], severity="ERROR"), # Post-resume Try 1 -> Repair Loop
-        ViolationReport(is_valid=True) # Post-resume Try 2 -> Save
+        ViolationReport(is_valid=False, user_constraint_hard=["Some other error"], hard_violations=["Some other error"], severity="ERROR"), # Post-resume Try 1 -> Repair Loop
+        ViolationReport(is_valid=True), # Post-resume Try 2 -> Save
+        ViolationReport(is_valid=True), # Global validation check
     ]
     use_case = GenerateItineraryUseCase(**mock_dependencies)
     mock_dependencies["itinerary_repo"].save.return_value = "fake-itinerary-id"

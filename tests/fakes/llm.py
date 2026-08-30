@@ -28,6 +28,7 @@ class FakeLLMClient(ILLMClient):
         user_prompt: str,
         expected_days: int | None = None,
         json_schema: dict | None = None,
+        repair_attempt: int = 0,
     ) -> AsyncIterator[str]:
         self.last_system_prompt = system_prompt
         self.last_user_prompt = user_prompt

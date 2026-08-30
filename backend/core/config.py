@@ -22,14 +22,18 @@ class Settings(BaseSettings):
     llm_provider: str = "ollama"  # Default to ollama
 
     # ── Ollama Local ──────────────────────────────────────────────────────────
+    ollama_base_url: str = "http://localhost:11434"
     ollama_llm_model: str = "phi4-mini:latest"
+    ollama_embedding_model: str = "nomic-embed-text"
 
     # ── ChromaDB ──────────────────────────────────────────────────────────────
     chroma_persist_dir: str = "./data/chroma"
     chroma_collection: str = "destinations"
 
-    # ── SQLite ────────────────────────────────────────────────────────────────
+    # ── SQLite & Caching ───────────────────────────────────────────────────────
     sqlite_db_path: str = "./data/cartena.db"
+    poi_cache_db_path: str = "./data/poi_cache.sqlite"
+    poi_cache_ttl_days: int = 7
 
     # ── Knowledge Base ────────────────────────────────────────────────────────
     kb_data_path: str = "./backend/data/kb/destinations.json"

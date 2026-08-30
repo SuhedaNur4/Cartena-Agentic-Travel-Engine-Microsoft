@@ -62,12 +62,15 @@ class GenerateItineraryUseCase:
         allocation_engine: AllocationEngine | None = None,
         knowledge_service: KnowledgeService | None = None,
         registry_resolver: Any | None = None,
+        place_resolver: Any | None = None,
+        poi_discovery: Any | None = None,
         transport_service: Any | None = None,
         route_leg_builder: Any | None = None,
     ) -> None:
         self._allocation_engine = allocation_engine
         self._knowledge_service = knowledge_service
         self._registry_resolver = registry_resolver
+        self._place_resolver = place_resolver
         self._engine = StateGraphEngine(
             llm_client=llm_client,
             knowledge_service=knowledge_service,
@@ -78,6 +81,7 @@ class GenerateItineraryUseCase:
             checkpoint_repo=checkpoint_repo,
             trace_repo=trace_repo,
             registry_resolver=registry_resolver,
+            poi_discovery=poi_discovery,
             transport_service=transport_service,
             route_leg_builder=route_leg_builder,
         )
@@ -92,19 +96,25 @@ class GenerateItineraryUseCase:
         user_replan_reason: str = "",
     ) -> AsyncIterator[dict]:
         """
-        Async generator: yields SSE-ready event dicts.
+        Stream itinerary generation steps and chunks.
 
-        Declared with `yield` so it is a true async generator — the FastAPI
-        router can safely do `async for event in use_case.execute(request)`.
-
-        Event types (mirrors the previous linear pipeline contract):
-          {"type": "stage",   "name": "<string>"}
-          {"type": "chunk",   "content": "<token>"}
+        Yields SSE-compatible event dictionaries:
+          {"type": "stage",   "name": "<stage_name>"}
+          {"type": "chunk",   "text": "<token>"}
           {"type": "context", "kb_chunks": <int>, "kb_miss": <bool>}
           {"type": "done",    "id": "<uuid>", "day_count": <int>, ...}
           {"type": "error",   "message": "<string>"}
         """
         try:
+            if request and not workflow_id:
+                if self._place_resolver and hasattr(request, "destinations"):
+                    resolved_dests = {}
+                    for dest in request.destinations:
+                        if not getattr(request, "resolved_destinations", None) or dest not in request.resolved_destinations:
+                            resolved = await self._place_resolver.resolve(dest)
+                            resolved_dests[dest] = resolved
+                    request.resolved_destinations.update(resolved_dests)
+
             if request and self._allocation_engine and not workflow_id:
                 yield {"type": "stage", "name": "Resolving destinations"}
                 if self._knowledge_service:

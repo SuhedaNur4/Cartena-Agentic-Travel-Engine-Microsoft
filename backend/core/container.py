@@ -25,11 +25,10 @@ from backend.application.use_cases.toggle_favorite import ToggleFavoriteUseCase
 from backend.application.use_cases.mark_completed import MarkCompletedUseCase
 from backend.application.use_cases.resume_workflow import ResumeWorkflowUseCase
 from backend.application.use_cases.delete_itinerary import DeleteItineraryUseCase
-from backend.core.config import Settings
 from backend.application.ports.checkpoint_repo_port import ICheckpointRepository
 from backend.application.ports.trace_repo_port import ITraceRepository
-from backend.infrastructure.repositories.json_checkpoint_repo import (
-    JSONFileCheckpointRepository,
+from backend.infrastructure.persistence.sqlite_checkpoint_repo import (
+    SQLiteCheckpointRepository,
 )
 from backend.infrastructure.repositories.json_trace_repo import JSONFileTraceRepository
 import os
@@ -73,6 +72,8 @@ class Container:
     knowledge_service: KnowledgeService
     allocation_engine: AllocationEngine
     registry_resolver: Any
+    place_resolver: Any
+    poi_discovery: Any
 
     # ── Use Cases ─────────────────────────────────────────────────────────────
     generate_itinerary: GenerateItineraryUseCase
@@ -99,10 +100,9 @@ def build(settings: Settings) -> Container:
     # ── Infrastructure ────────────────────────────────────────────────────────
     from backend.infrastructure.llm.ollama_llm_adapter import OllamaLLMAdapter
 
-    ollama_base_url = getattr(settings, "ollama_base_url", "http://localhost:11434")
     llm_client = OllamaLLMAdapter(
-        base_url=ollama_base_url,
-        model=getattr(settings, "ollama_llm_model", "phi4-mini:latest"),
+        base_url=settings.ollama_base_url,
+        model=settings.ollama_llm_model,
     )
 
     # Embeddings — Ollama nomic-embed-text (768-dim) running in local Docker container.
@@ -110,10 +110,9 @@ def build(settings: Settings) -> Container:
     # as a documented fallback but is NOT wired here.
     # IMPORTANT: ChromaDB collection must be rebuilt when switching embedding models
     # because dimension mismatch (384 vs 768) will cause insert errors.
-    ollama_base_url = getattr(settings, "ollama_base_url", "http://localhost:11434")
     embedding_client = OllamaEmbeddingAdapter(
-        base_url=ollama_base_url,
-        model="nomic-embed-text",
+        base_url=settings.ollama_base_url,
+        model=settings.ollama_embedding_model,
     )
 
     vector_store = ChromaAdapter(
@@ -121,8 +120,8 @@ def build(settings: Settings) -> Container:
         collection_name=settings.chroma_collection,
     )
 
-    checkpoint_repo = JSONFileCheckpointRepository(
-        directory=os.path.join(os.path.dirname(settings.sqlite_db_path), ".checkpoints")
+    checkpoint_repo = SQLiteCheckpointRepository(
+        db_path=settings.sqlite_db_path
     )
 
     trace_repo = JSONFileTraceRepository(
@@ -159,6 +158,19 @@ def build(settings: Settings) -> Container:
     )
     registry_repo = SQLiteRegistryRepository(registry_db_path)
     registry_resolver = DomainDestinationResolver(registry_repo)
+
+    from backend.infrastructure.adapters.nominatim_place_resolver import NominatimPlaceResolver
+    place_resolver = NominatimPlaceResolver(
+        db_path=os.path.join(os.path.dirname(settings.sqlite_db_path), "place_resolution_cache.sqlite")
+    )
+
+    from backend.infrastructure.adapters.overpass_poi_adapter import OverpassPOIAdapter
+    from backend.application.services.cached_poi_provider import CachedPOIProvider
+    poi_discovery = CachedPOIProvider(
+        inner_provider=OverpassPOIAdapter(timeout=10.0),
+        db_path=getattr(settings, "poi_cache_db_path", "./data/poi_cache.sqlite"),
+        ttl_days=getattr(settings, "poi_cache_ttl_days", 7)
+    )
 
     ingestion_service = IngestionService(
         vector_store=vector_store,
@@ -204,6 +216,8 @@ def build(settings: Settings) -> Container:
         allocation_engine=allocation_engine,
         knowledge_service=knowledge_service,
         registry_resolver=registry_resolver,
+        place_resolver=place_resolver,
+        poi_discovery=poi_discovery,
         transport_service=transport_service,
         route_leg_builder=route_leg_builder,
     )
@@ -234,6 +248,8 @@ def build(settings: Settings) -> Container:
         knowledge_service=knowledge_service,
         allocation_engine=allocation_engine,
         registry_resolver=registry_resolver,
+        place_resolver=place_resolver,
+        poi_discovery=poi_discovery,
         generate_itinerary=generate_uc,
         get_itinerary=get_uc,
         list_itineraries=list_uc,

@@ -15,17 +15,14 @@ class UpdateDayUseCase:
     async def execute(
         self,
         itinerary_id: str,
-        day_number: int,
-        updates: dict,
+        new_day: Day,
     ) -> bool:
         """
         Apply partial updates to a single day of a saved itinerary.
 
         Args:
             itinerary_id: UUID of the saved itinerary.
-            day_number:   1-indexed day to update.
-            updates:      Dict with optional keys: title, morning, afternoon,
-                          evening, meals, tips, budget_estimate.
+            new_day:      The updated Day object to replace the existing one.
 
         Returns:
             True if the day was found and updated, False if not found.
@@ -35,18 +32,11 @@ class UpdateDayUseCase:
             return False
 
         target_day: Day | None = next(
-            (d for d in itinerary.days if d.day_number == day_number), None
+            (d for d in itinerary.days if d.day_number == new_day.day_number), None
         )
-        if not target_day is None:
+        if target_day is not None:
             day_idx = itinerary.days.index(target_day)
-
-            # Apply supported scalar updates
-            for field in ("title",):
-                if field in updates:
-                    setattr(itinerary.days[day_idx], field, updates[field])
-
-            if "tips" in updates:
-                itinerary.days[day_idx].tips = updates["tips"]
+            itinerary.days[day_idx] = new_day
 
         await self._repo.update(itinerary)
         return True

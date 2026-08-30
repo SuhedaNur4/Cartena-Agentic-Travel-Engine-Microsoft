@@ -25,16 +25,16 @@ from backend.api.v1.routers import (
     destinations,
     world,
     travel_memory,
+    metrics,
 )
 from backend.core.config import settings
 from backend.core.container import build as build_container
 from backend.core.exceptions import CartenaError
+from backend.core.logging import setup_logging
+from backend.api.middleware.correlation import CorrelationIdMiddleware
 from backend.infrastructure.knowledge_base import loader
 
-logging.basicConfig(
-    level=settings.log_level.upper(),
-    format="%(asctime)s | %(levelname)-8s | %(name)s | %(message)s",
-)
+setup_logging(log_level=settings.log_level)
 logger = logging.getLogger(__name__)
 
 
@@ -57,23 +57,31 @@ async def lifespan(app: FastAPI):
     container = build_container(settings)
     app.state.container = container
 
-    # Load + ingest knowledge base
-    chunks = loader.load(settings.kb_data_path)
-    ingested = await container.ingestion_service.ingest(chunks)
-    if ingested == 0:
-        logger.error(
-            "Knowledge base is EMPTY (0 chunks indexed). RAG retrieval will "
-            "miss for every city. Check KB_DATA_PATH=%s — the file is "
-            "likely missing or empty at that path.",
-            settings.kb_data_path,
+    # Load + ingest knowledge base (graceful if dependency is starting up)
+    try:
+        chunks = loader.load(settings.kb_data_path)
+        ingested = await container.ingestion_service.ingest(chunks)
+        if ingested == 0:
+            logger.warning(
+                "Knowledge base is empty (0 chunks indexed) or Ollama embedding offline. "
+                "RAG retrieval will miss for unindexed cities. Check KB_DATA_PATH=%s",
+                settings.kb_data_path,
+            )
+        else:
+            logger.info("Knowledge base ready. %d chunks re-indexed.", ingested)
+    except Exception as e:
+        logger.warning(
+            "Knowledge base startup ingestion deferred (%s). Server will start in degraded mode.",
+            e,
         )
-    else:
-        logger.info("Knowledge base ready. %d chunks re-indexed.", ingested)
 
     # Purge soft-deleted itineraries
-    deleted_count = await container.itinerary_repo.purge_deleted_itineraries()
-    if deleted_count > 0:
-        logger.info("Purged %d soft-deleted itineraries.", deleted_count)
+    try:
+        deleted_count = await container.itinerary_repo.purge_deleted_itineraries()
+        if deleted_count > 0:
+            logger.info("Purged %d soft-deleted itineraries.", deleted_count)
+    except Exception as e:
+        logger.warning("Failed to purge soft-deleted itineraries on startup: %s", e)
 
     logger.info(
         "Cartena is ready. LLM: %s | Embedding: %s",
@@ -97,6 +105,9 @@ def create_app() -> FastAPI:
         openapi_url="/api/openapi.json",
     )
 
+    # ── Correlation ID Middleware ─────────────────────────────────────────────
+    app.add_middleware(CorrelationIdMiddleware)
+
     # ── CORS ──────────────────────────────────────────────────────────────────
     app.add_middleware(
         CORSMiddleware,
@@ -109,8 +120,35 @@ def create_app() -> FastAPI:
     # ── Global exception handler ──────────────────────────────────────────────
     @app.exception_handler(CartenaError)
     async def cartena_error_handler(request: Request, exc: CartenaError):
+        from backend.core.exceptions import (
+            ItineraryNotFoundError,
+            ValidationError,
+            LLMUnavailableError,
+            RAGError,
+            EmbeddingError,
+            ParsingError,
+        )
+
+        status_code = 500
+        if isinstance(exc, ItineraryNotFoundError):
+            status_code = 404
+        elif isinstance(exc, ValidationError):
+            status_code = 422
+        elif isinstance(exc, LLMUnavailableError):
+            status_code = 503
+        elif isinstance(exc, (RAGError, EmbeddingError)):
+            status_code = 503
+        elif isinstance(exc, ParsingError):
+            status_code = 502
+
+        logger.error(
+            "Handled CartenaError [%s] (status %d): %s",
+            type(exc).__name__,
+            status_code,
+            str(exc),
+        )
         return JSONResponse(
-            status_code=500,
+            status_code=status_code,
             content={"error": type(exc).__name__, "detail": str(exc)},
         )
 
@@ -122,6 +160,7 @@ def create_app() -> FastAPI:
     app.include_router(destinations.router, prefix=prefix, tags=["Destinations"])
     app.include_router(travel_memory.router, prefix=prefix, tags=["TravelMemory"])
     app.include_router(world.router, prefix=prefix + "/world", tags=["World"])
+    app.include_router(metrics.router, prefix=prefix, tags=["Observability"])
 
     return app
 

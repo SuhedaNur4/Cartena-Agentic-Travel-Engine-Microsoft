@@ -278,9 +278,14 @@ async def delete_itinerary(
     return {"success": True}
 
 
-@router.delete(
+@router.post(
     "/workflows/{workflow_id}/resume",
     summary="Resume a paused workflow with user decision (HITL)",
+)
+@router.delete(
+    "/workflows/{workflow_id}/resume",
+    summary="Resume a paused workflow with user decision (HITL - legacy)",
+    include_in_schema=False,
 )
 async def resume_workflow(
     workflow_id: str,
@@ -299,7 +304,15 @@ async def resume_workflow(
             logger.exception("Error during resume workflow stream")
             yield f"data: {json.dumps({'type': 'error', 'message': 'Internal Server Error'})}\n\n"
 
-    return StreamingResponse(sse_generator(), media_type="text/event-stream")
+    return StreamingResponse(
+        sse_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )
 
 
 @router.put(
@@ -356,4 +369,12 @@ async def regenerate_day(
             logger.exception("Error during regenerate day stream")
             yield f"data: {json.dumps({'type': 'error', 'message': 'Internal Server Error'})}\n\n"
 
-    return StreamingResponse(sse_generator(), media_type="text/event-stream")
+    return StreamingResponse(
+        sse_generator(),
+        media_type="text/event-stream",
+        headers={
+            "Cache-Control": "no-cache",
+            "Connection": "keep-alive",
+            "X-Accel-Buffering": "no",
+        },
+    )

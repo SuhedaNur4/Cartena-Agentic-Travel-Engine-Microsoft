@@ -14,7 +14,7 @@ from typing import Optional
 # ── Registry ──────────────────────────────────────────────────────────────────
 # Format:
 #   country_name → { transport_mode → { "operator": str, "url": str, "type": str } }
-# type: "official" | "aggregator"
+# provider_type: "official" | "aggregator"
 
 COUNTRY_TRANSPORT_REGISTRY: dict[str, dict[str, list[dict]]] = {
     "Turkey": {

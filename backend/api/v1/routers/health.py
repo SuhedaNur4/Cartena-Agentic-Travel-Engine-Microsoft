@@ -2,12 +2,18 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import time
 
 from fastapi import APIRouter, Request
 
 from backend.api.schemas.responses import HealthResponseDTO
 from backend.core.container import Container
+from backend.infrastructure.observability.metrics import (
+    ProviderHealthMetric,
+    get_metrics_collector,
+)
 
 logger = logging.getLogger(__name__)
 router = APIRouter()
@@ -21,21 +27,95 @@ router = APIRouter()
 async def health_check(request: Request) -> HealthResponseDTO:
     container: Container = request.app.state.container
 
-    # Run health checks concurrently
-    import asyncio
-
-    llm_ok, emb_ok, chroma_ok = await asyncio.gather(
-        container.llm_client.health_check(),
-        container.embedding_client.health_check(),
-        container.vector_store.health_check(),
-    )
-
-    kb_count = 0
-    if chroma_ok:
+    async def check_llm():
+        t0 = time.monotonic()
         try:
-            kb_count = await container.vector_store.document_count()
-        except Exception:
-            pass
+            ok = await container.llm_client.health_check()
+            lat = (time.monotonic() - t0) * 1000
+            get_metrics_collector().record_provider_event(
+                ProviderHealthMetric(
+                    provider="ollama",
+                    status="ONLINE" if ok else "OFFLINE",
+                    latency_ms=round(lat, 2),
+                    details={"model": container.llm_client.model_name},
+                )
+            )
+            return ok
+        except Exception as e:
+            lat = (time.monotonic() - t0) * 1000
+            get_metrics_collector().record_provider_event(
+                ProviderHealthMetric(
+                    provider="ollama",
+                    status="OFFLINE",
+                    latency_ms=round(lat, 2),
+                    error=str(e),
+                )
+            )
+            return False
+
+    async def check_emb():
+        t0 = time.monotonic()
+        try:
+            ok = await container.embedding_client.health_check()
+            lat = (time.monotonic() - t0) * 1000
+            get_metrics_collector().record_provider_event(
+                ProviderHealthMetric(
+                    provider="embeddings",
+                    status="ONLINE" if ok else "OFFLINE",
+                    latency_ms=round(lat, 2),
+                    details={"model": container.embedding_client.model_name},
+                )
+            )
+            return ok
+        except Exception as e:
+            lat = (time.monotonic() - t0) * 1000
+            get_metrics_collector().record_provider_event(
+                ProviderHealthMetric(
+                    provider="embeddings",
+                    status="OFFLINE",
+                    latency_ms=round(lat, 2),
+                    error=str(e),
+                )
+            )
+            return False
+
+    async def check_chroma():
+        t0 = time.monotonic()
+        try:
+            ok = await container.vector_store.health_check()
+            lat = (time.monotonic() - t0) * 1000
+            doc_count = 0
+            if ok:
+                try:
+                    doc_count = await container.vector_store.document_count()
+                except Exception:
+                    pass
+            get_metrics_collector().record_provider_event(
+                ProviderHealthMetric(
+                    provider="chroma",
+                    status="ONLINE" if ok else "OFFLINE",
+                    latency_ms=round(lat, 2),
+                    details={"document_count": doc_count},
+                )
+            )
+            return ok, doc_count
+        except Exception as e:
+            lat = (time.monotonic() - t0) * 1000
+            get_metrics_collector().record_provider_event(
+                ProviderHealthMetric(
+                    provider="chroma",
+                    status="OFFLINE",
+                    latency_ms=round(lat, 2),
+                    error=str(e),
+                )
+            )
+            return False, 0
+
+    llm_ok, emb_ok, (chroma_ok, kb_count) = await asyncio.gather(
+        check_llm(),
+        check_emb(),
+        check_chroma(),
+    )
 
     if llm_ok and chroma_ok:
         status = "healthy"
@@ -44,8 +124,6 @@ async def health_check(request: Request) -> HealthResponseDTO:
     else:
         status = "offline"
 
-    # Model adları adapter'lardan gelir, ayarlardan değil: ayar bir şeyi
-    # yapılandırmıyorsa raporlamak kullanıcıya yalan söylemektir.
     return HealthResponseDTO(
         status=status,
         llm="online" if llm_ok else "offline",

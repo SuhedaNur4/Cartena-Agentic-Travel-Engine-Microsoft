@@ -4,7 +4,7 @@ Provides structured weather context for prompt building.
 """
 
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, timedelta, timezone
 import httpx
 import logging
 
@@ -115,7 +115,7 @@ class WeatherAdapter(IOnlineAdapter):
         otherwise falls back to historical data from previous years.
         """
         contexts = []
-        today = datetime.utcnow().date()
+        today = datetime.now(timezone.utc).date()
 
         for i in range(duration_days):
             target_date = start_date + timedelta(days=i)
