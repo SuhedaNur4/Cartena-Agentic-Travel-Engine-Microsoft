@@ -79,20 +79,10 @@ class KnowledgeService:
     ) -> tuple[ResolvedDestination, ...]:
         """
         Resolver-aware parsing:
-        1. Try to resolve the entire string. If it exists in KB, return it.
-        2. If not, split by comma, and try resolving the parts.
+        Treats the input as a single semantic destination. Does NOT arbitrarily 
+        split by comma, as the frontend provides multiple destinations as an array.
         """
         full_resolved = self.resolver.resolve(raw_input)
-        exists = await self.check_destination_exists(full_resolved)
-        if exists:
-            return (full_resolved,)
-
-        parts = [p.strip() for p in raw_input.split(",") if p.strip()]
-        if len(parts) > 1:
-            results = []
-            for part in parts:
-                part_resolved = self.resolver.resolve(part)
-                results.append(part_resolved)
-            return tuple(results)
-
+        # We always treat a single string as a single destination to preserve the
+        # allocation map keys provided by the UI.
         return (full_resolved,)

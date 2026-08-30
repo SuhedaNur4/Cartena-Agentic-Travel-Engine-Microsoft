@@ -67,3 +67,23 @@ async def test_unknown_destination_raises_error(mock_resolver):
     
     with pytest.raises(DestinationResolutionError):
         await service.get_context_for_destination("fakeland", "query")
+
+@pytest.mark.asyncio
+async def test_parse_and_resolve_treats_comma_string_as_single_destination(mock_resolver):
+    service = KnowledgeService(resolver=mock_resolver, providers=[])
+    
+    # Even if it contains a comma, it should be treated as a single string
+    # to maintain the allocation contract keys provided by the UI.
+    result = await service.parse_and_resolve_destinations("Antalya, Türkiye")
+    
+    assert len(result) == 1
+    assert result[0].input_name == "Antalya, Türkiye"
+
+@pytest.mark.asyncio
+async def test_parse_and_resolve_with_regular_destination(mock_resolver):
+    service = KnowledgeService(resolver=mock_resolver, providers=[])
+    
+    result = await service.parse_and_resolve_destinations("Kyoto, Japan")
+    
+    assert len(result) == 1
+    assert result[0].input_name == "Kyoto, Japan"
