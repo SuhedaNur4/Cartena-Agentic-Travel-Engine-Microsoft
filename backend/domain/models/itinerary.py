@@ -7,7 +7,7 @@ Zero external dependencies — stdlib only.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 
 from backend.domain.models.trip_request import BudgetLevel, TripRequest
 
@@ -24,6 +24,7 @@ class ActivityBlock:
     reservation_needed: bool = False
     transport_suggestion: str = ""
     city: str = ""
+    is_verified: bool = False
     lat: float | None = None
     lon: float | None = None
 
@@ -72,7 +73,7 @@ class Itinerary:
     trip_request: TripRequest
     days: list[Day]
     model_used: str
-    created_at: datetime = field(default_factory=datetime.utcnow)
+    created_at: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     id: str = ""  # Assigned by repository on save
     raw_response: str = ""  # Stored for debugging / re-parsing
     kb_miss: bool = False  # True → KB had no chunks for this city;

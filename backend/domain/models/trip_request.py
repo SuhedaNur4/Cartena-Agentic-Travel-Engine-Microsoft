@@ -9,9 +9,12 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date
 from enum import Enum
+from typing import TYPE_CHECKING
 
 from backend.domain.models.trip_context import TripContext
 
+if TYPE_CHECKING:
+    from backend.domain.models.place import CanonicalPlace
 
 class BudgetLevel(str, Enum):
     BACKPACKER = "backpacker"
@@ -55,6 +58,9 @@ class TripRequest:
     allocations: dict[str, int] = field(default_factory=dict)
     trip_context: TripContext | None = None
     use_travel_history: bool = False
+    
+    # Newly added for geographic grounding (Phase 1)
+    resolved_destinations: dict[str, "CanonicalPlace"] = field(default_factory=dict, repr=False)
 
     def __post_init__(self) -> None:
         if not self.destinations:
