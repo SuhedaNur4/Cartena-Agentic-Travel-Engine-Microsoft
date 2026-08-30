@@ -9,128 +9,192 @@ interface DayEditorProps {
   error: string | null
 }
 
-const TIME_SLOTS = ['morning', 'afternoon', 'evening'] as const
+const TIME_SLOTS = [
+  { key: 'morning', label: 'Morning' },
+  { key: 'afternoon', label: 'Afternoon' },
+  { key: 'evening', label: 'Evening' },
+] as const
 
 export function DayEditor({ day: initialDay, onSave, onCancel, isSaving, error }: DayEditorProps) {
   const [day, setDay] = useState(initialDay)
   const [validationError, setValidationError] = useState<string | null>(null)
 
   const handleSaveClick = () => {
-    
     if (!day.title.trim()) {
       setValidationError('Day title cannot be empty.')
       return
     }
-    const hasAnyActivity = TIME_SLOTS.some(slot => day[slot]?.description?.trim())
+    const hasAnyActivity = TIME_SLOTS.some((slot) => day[slot.key]?.description?.trim())
     if (!hasAnyActivity) {
-      setValidationError('En az bir aktivite açıklaması girmelisiniz (Sabah, Öğle veya Akşam).')
+      setValidationError('Please enter at least one activity description (Morning, Afternoon, or Evening).')
       return
     }
-    
+
     setValidationError(null)
     onSave(day)
   }
 
-  const inputStyle = {
-    width: '100%',
-    background: 'rgba(0,0,0,0.2)',
-    border: '1px solid rgba(255,255,255,0.1)',
-    color: '#fff',
-    padding: '8px',
-    borderRadius: '4px',
-    fontFamily: 'inherit',
-    fontSize: '13px',
-    marginBottom: '8px'
-  }
-
   return (
-    <div style={{ padding: '20px', background: 'rgba(0,0,0,0.1)' }}>
+    <div
+      style={{
+        padding: '24px',
+        background: 'var(--color-surface-2, #F8FAFC)',
+        borderRadius: '20px',
+        border: '1px solid var(--color-surface-3, #E2E8F0)',
+        marginBottom: '20px',
+      }}
+    >
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '16px' }}>
+        <h4 style={{ margin: 0, fontWeight: 800, fontSize: '1.1rem', color: 'var(--color-text, #0F172A)' }}>
+          Edit Day {day.day_number} Itinerary
+        </h4>
+        <span style={{ fontSize: '0.8rem', color: 'var(--color-text-secondary, #64748B)' }}>
+          Customize activities, times & meals
+        </span>
+      </div>
+
       {(error || validationError) && (
-        <div role="alert" style={{ color: '#ff6b6b', marginBottom: '16px', fontSize: '13px', background: 'rgba(255,0,0,0.1)', padding: '8px', borderRadius: '4px' }}>
+        <div
+          role="alert"
+          style={{
+            color: '#DC2626',
+            marginBottom: '16px',
+            fontSize: '0.85rem',
+            background: 'rgba(239, 68, 68, 0.1)',
+            padding: '10px 14px',
+            borderRadius: '10px',
+            fontWeight: 600,
+          }}
+        >
           {error || validationError}
         </div>
       )}
 
-      <div style={{ marginBottom: '16px' }}>
-        <label style={{ display: 'block', fontSize: '11px', color: '#2C9FC7', fontWeight: 'bold', marginBottom: '4px' }}>BAŞLIK</label>
-        <input 
-          value={day.title} 
-          onChange={e => setDay({...day, title: e.target.value})}
-          style={inputStyle}
-          aria-invalid={!day.title.trim()}
+      {/* Day Title */}
+      <div style={{ marginBottom: '20px' }}>
+        <label className="form-label" style={{ fontSize: '0.8rem', fontWeight: 700, marginBottom: '4px' }}>
+          Day Title
+        </label>
+        <input
+          type="text"
+          className="form-input"
+          value={day.title}
+          onChange={(e) => setDay({ ...day, title: e.target.value })}
+          placeholder="e.g. Historic Center & Scenic Views"
+          style={{ background: '#FFFFFF' }}
         />
       </div>
 
-      {TIME_SLOTS.map((slot) => (
-        <div key={slot} style={{ marginBottom: '16px', padding: '12px', background: 'rgba(255,255,255,0.03)', borderRadius: '8px' }}>
-          <div style={{ fontSize: '11px', color: '#F06B04', fontWeight: 'bold', textTransform: 'uppercase', marginBottom: '8px' }}>
-            {slot === 'morning' ? 'Sabah' : slot === 'afternoon' ? 'Öğle' : 'Akşam'}
+      {/* Morning, Afternoon, Evening Editors */}
+      {TIME_SLOTS.map(({ key, label }) => (
+        <div
+          key={key}
+          style={{
+            marginBottom: '16px',
+            padding: '16px',
+            background: '#FFFFFF',
+            borderRadius: '14px',
+            border: '1px solid var(--color-surface-3, #E2E8F0)',
+          }}
+        >
+          <div style={{ fontSize: '0.85rem', color: 'var(--color-primary, #0D9488)', fontWeight: 800, textTransform: 'uppercase', marginBottom: '8px' }}>
+            {label} Activity
           </div>
-          
-          <label style={{ display: 'block', fontSize: '10px', color: 'rgba(255,255,255,0.5)', marginBottom: '2px' }}>Açıklama</label>
-          <textarea 
-            value={day[slot].description}
-            onChange={e => setDay({...day, [slot]: {...day[slot], description: e.target.value}})}
-            style={{ ...inputStyle, minHeight: '60px', resize: 'vertical' }}
+
+          <label style={{ display: 'block', fontSize: '0.75rem', color: '#64748B', fontWeight: 600, marginBottom: '3px' }}>
+            Description (with time)
+          </label>
+          <textarea
+            className="form-input"
+            value={day[key].description}
+            onChange={(e) => setDay({ ...day, [key]: { ...day[key], description: e.target.value } })}
+            style={{ minHeight: '64px', resize: 'vertical', marginBottom: '10px' }}
           />
-          
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <div style={{ flex: 1 }}>
-              <label style={{ display: 'block', fontSize: '10px', color: 'rgba(255,255,255,0.5)', marginBottom: '2px' }}>Lokasyon</label>
-              <input 
-                value={day[slot].location || ''}
-                onChange={e => setDay({...day, [slot]: {...day[slot], location: e.target.value}})}
-                style={inputStyle}
+
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: '10px' }}>
+            <div>
+              <label style={{ display: 'block', fontSize: '0.75rem', color: '#64748B', fontWeight: 600, marginBottom: '3px' }}>
+                Location
+              </label>
+              <input
+                type="text"
+                className="form-input"
+                value={day[key].location || ''}
+                onChange={(e) => setDay({ ...day, [key]: { ...day[key], location: e.target.value } })}
               />
             </div>
-            <div style={{ flex: 1 }}>
-              <label style={{ display: 'block', fontSize: '10px', color: 'rgba(255,255,255,0.5)', marginBottom: '2px' }}>Maliyet</label>
-              <input 
-                value={day[slot].cost_estimate || ''}
-                onChange={e => setDay({...day, [slot]: {...day[slot], cost_estimate: e.target.value}})}
-                style={inputStyle}
+            <div>
+              <label style={{ display: 'block', fontSize: '0.75rem', color: '#64748B', fontWeight: 600, marginBottom: '3px' }}>
+                Cost Estimate
+              </label>
+              <input
+                type="text"
+                className="form-input"
+                value={day[key].cost_estimate || ''}
+                onChange={(e) => setDay({ ...day, [key]: { ...day[key], cost_estimate: e.target.value } })}
               />
             </div>
-            <div style={{ flex: 1 }}>
-              <label style={{ display: 'block', fontSize: '10px', color: 'rgba(255,255,255,0.5)', marginBottom: '2px' }}>Süre</label>
-              <input 
-                value={day[slot].duration_estimate || ''}
-                onChange={e => setDay({...day, [slot]: {...day[slot], duration_estimate: e.target.value}})}
-                style={inputStyle}
+            <div>
+              <label style={{ display: 'block', fontSize: '0.75rem', color: '#64748B', fontWeight: 600, marginBottom: '3px' }}>
+                Duration
+              </label>
+              <input
+                type="text"
+                className="form-input"
+                value={day[key].duration_estimate || ''}
+                onChange={(e) => setDay({ ...day, [key]: { ...day[key], duration_estimate: e.target.value } })}
               />
             </div>
           </div>
         </div>
       ))}
 
-      <div style={{ marginBottom: '16px', padding: '12px', background: 'rgba(255,255,255,0.03)', borderRadius: '8px' }}>
-        <div style={{ fontSize: '11px', color: '#FBB728', fontWeight: 'bold', textTransform: 'uppercase', marginBottom: '8px' }}>Yemekler</div>
-        {(['breakfast', 'lunch', 'dinner'] as const).map(meal => (
-          <div key={meal} style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '8px' }}>
-            <label style={{ width: '60px', fontSize: '10px', color: 'rgba(255,255,255,0.5)', textTransform: 'capitalize' }}>{meal}</label>
-            <input 
+      {/* Meals Editor */}
+      <div
+        style={{
+          marginBottom: '20px',
+          padding: '16px',
+          background: '#FFFFFF',
+          borderRadius: '14px',
+          border: '1px solid var(--color-surface-3, #E2E8F0)',
+        }}
+      >
+        <div style={{ fontSize: '0.85rem', color: '#D97706', fontWeight: 800, textTransform: 'uppercase', marginBottom: '10px' }}>
+          Meals & Dining Recommendations
+        </div>
+        {(['breakfast', 'lunch', 'dinner'] as const).map((meal) => (
+          <div key={meal} style={{ display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '8px' }}>
+            <label style={{ width: '80px', fontSize: '0.8rem', fontWeight: 700, color: '#475569', textTransform: 'capitalize' }}>
+              {meal}
+            </label>
+            <input
+              type="text"
+              className="form-input"
               value={day.meals[meal] || ''}
-              onChange={e => setDay({...day, meals: {...day.meals, [meal]: e.target.value}})}
-              style={{ ...inputStyle, marginBottom: 0 }}
+              onChange={(e) => setDay({ ...day, meals: { ...day.meals, [meal]: e.target.value } })}
+              style={{ flex: 1 }}
             />
           </div>
         ))}
       </div>
 
-      <div style={{ display: 'flex', gap: '8px', justifyContent: 'flex-end', marginTop: '20px' }}>
-        <button 
-          onClick={onCancel} 
+      {/* Action Buttons */}
+      <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end', marginTop: '16px' }}>
+        <button
+          type="button"
+          onClick={onCancel}
           disabled={isSaving}
-          style={{ background: 'rgba(255,255,255,0.1)', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '4px', cursor: 'pointer', fontSize: '12px' }}
+          className="btn btn-secondary btn-sm"
         >
-          İptal
+          Cancel
         </button>
-        <button 
-          onClick={handleSaveClick} 
+        <button
+          type="button"
+          onClick={handleSaveClick}
           disabled={isSaving}
-          style={{ background: '#F06B04', color: '#fff', border: 'none', padding: '8px 16px', borderRadius: '4px', cursor: isSaving ? 'not-allowed' : 'pointer', fontSize: '12px', fontWeight: 'bold' }}
+          className="btn btn-primary btn-sm"
         >
-          {isSaving ? 'Kaydediliyor...' : 'Kaydet'}
+          {isSaving ? 'Saving Changes...' : 'Save Changes'}
         </button>
       </div>
     </div>

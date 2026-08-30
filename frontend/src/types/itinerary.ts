@@ -1,6 +1,10 @@
-
+/**
+ * Domain types for Cartena Travel Engine frontend.
+ * Fully synchronized with backend domain models and API DTOs.
+ */
 
 export type BudgetLevel = 'backpacker' | 'low' | 'medium' | 'high' | 'luxury' | 'ultra_luxury'
+
 export type Interest =
   | 'culture'
   | 'food'
@@ -32,20 +36,21 @@ export interface TripContext {
   return_date?: string
   departure_airport?: string
   return_airport?: string
-  travel_legs: TravelLeg[]
+  travel_legs?: TravelLeg[]
 }
 
 export interface TripRequest {
-  destination: string
+  destination?: string
+  destinations?: string[]
   duration_days: number
   budget: BudgetLevel
   interests: Interest[]
   notes?: string
-  start_date?: string   
-  destinations?: string[]
+  title?: string
+  start_date?: string
   trip_context?: TripContext
   use_travel_history?: boolean
-  allocation_mode?: string
+  allocation_mode?: 'AI' | 'USER' | string
   allocations?: Record<string, number>
 }
 
@@ -57,8 +62,11 @@ export interface ActivityBlock {
   cost_estimate?: string
   reservation_needed?: boolean
   transport_suggestion?: string
+  is_verified?: boolean
+  venue_id?: string
   lat?: number
   lon?: number
+  address?: string
 }
 
 export interface MealSuggestion {
@@ -68,6 +76,9 @@ export interface MealSuggestion {
   breakfast_venue?: string
   lunch_venue?: string
   dinner_venue?: string
+  breakfast_verified?: boolean
+  lunch_verified?: boolean
+  dinner_verified?: boolean
 }
 
 export interface Day {
@@ -124,10 +135,50 @@ export interface HealthStatus {
   embedding_model: string
 }
 
+export interface HITLCheckpointOption {
+  id: string
+  label: string
+  description?: string
+}
+
+export interface HITLCheckpoint {
+  workflowId: string
+  issue: {
+    code: string
+    message: string
+    suggestion?: string
+  }
+  options: HITLCheckpointOption[]
+  requestId?: string
+}
+
 export type SSEEvent =
-  | { type: 'stage'; name: string }
-  | { type: 'context'; kb_chunks: number; kb_miss: boolean }
-  | { type: 'chunk'; content: string }
-  | { type: 'done'; id?: string; kb_miss?: boolean; day_count?: number; is_complete?: boolean; day?: Day }
-  | { type: 'quality_report'; constraint_score: number; quality_score: number; warnings: string[] }
-  | { type: 'error'; message: string }
+  | { type: 'stage'; name: string; city?: string; request_id?: string }
+  | { type: 'context'; kb_chunks: number; kb_miss: boolean; request_id?: string }
+  | { type: 'chunk'; text?: string; content?: string; request_id?: string }
+  | { type: 'quality_report'; constraint_score?: number; quality_score?: number; warnings?: string[]; request_id?: string }
+  | { type: 'warning'; message: string; request_id?: string }
+  | {
+      type: 'checkpoint'
+      workflow_id: string
+      issue: { code: string; message: string; suggestion?: string }
+      options: Array<{ id: string; label: string; description?: string }>
+      request_id?: string
+    }
+  | {
+      type: 'done'
+      id?: string
+      kb_miss?: boolean
+      day_count?: number
+      is_complete?: boolean
+      day?: Day
+      quality?: { constraint_score?: number; quality_score?: number; violations?: any[] }
+      request_id?: string
+    }
+  | {
+      type: 'error'
+      error_type?: string
+      message: string
+      stage?: string
+      request_id?: string
+    }

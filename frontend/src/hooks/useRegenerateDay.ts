@@ -46,7 +46,7 @@ export function useRegenerateDay(): UseRegenerateDayResult {
         if (event.type === 'stage') {
           setCurrentStage(event.name)
         } else if (event.type === 'chunk') {
-          setStreamedText((prev) => prev + event.content)
+          setStreamedText((prev) => prev + (event.text || event.content || ''))
         } else if (event.type === 'done') {
           if (event.day) {
             setRegeneratedDay(event.day)

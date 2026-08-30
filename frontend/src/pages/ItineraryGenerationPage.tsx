@@ -1,29 +1,75 @@
-import { useEffect } from 'react'
+import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useGenerateItinerary } from '../hooks/useGenerateItinerary'
 import { Alert } from '../components/ui/Alert'
 import { TravelLoadingScene } from '../components/TravelLoadingScene'
 
+const PIPELINE_STAGES = [
+  { id: 'geo', label: 'Geographic Grounding', icon: '📍', match: ['resolv', 'geograph', 'coordinat'] },
+  { id: 'poi', label: 'POI Discovery & Pool', icon: '🔎', match: ['poi', 'overpass', 'discover', 'venue'] },
+  { id: 'rag', label: 'Destination Knowledge', icon: '📚', match: ['knowledge', 'retriev', 'rag', 'context'] },
+  { id: 'plan', label: 'Route Planning', icon: '🧠', match: ['plan', 'graph', 'allocat', 'sequenc'] },
+  { id: 'author', label: 'Authoring Itinerary', icon: '✍️', match: ['author', 'generat', 'writ', 'draft'] },
+  { id: 'validate', label: 'Authoritative Validation', icon: '🛡️', match: ['validat', 'repair', 'verif', 'check'] },
+]
+
 export function ItineraryGenerationPage() {
   const navigate = useNavigate()
-  const { isGenerating, currentStage, generatedId, error, cancel } = useGenerateItinerary()
+  const {
+    isGenerating,
+    isResuming,
+    currentStage,
+    streamedText,
+    generatedId,
+    checkpoint,
+    warnings,
+    error,
+    resumeWorkflow,
+    cancel,
+  } = useGenerateItinerary()
 
+  const [selectedResolutionId, setSelectedResolutionId] = useState<string>('')
+  const [showStreamLogs, setShowStreamLogs] = useState<boolean>(false)
+
+  // Redirect home if accessed directly with no generation in progress
   useEffect(() => {
-    if (!isGenerating && !generatedId && !error) {
+    if (!isGenerating && !generatedId && !error && !checkpoint) {
       navigate('/', { replace: true })
     }
-  }, [])
+  }, [isGenerating, generatedId, error, checkpoint, navigate])
 
+  // Redirect to created itinerary on complete
   useEffect(() => {
     if (generatedId) {
       navigate(`/itinerary/${generatedId}`, { replace: true })
     }
   }, [generatedId, navigate])
 
+  // Select first option by default when checkpoint arrives
+  useEffect(() => {
+    if (checkpoint && checkpoint.options.length > 0 && !selectedResolutionId) {
+      setSelectedResolutionId(checkpoint.options[0].id)
+    }
+  }, [checkpoint, selectedResolutionId])
+
+  // Detect active stage index
+  const activeStageIndex = (() => {
+    if (!currentStage) return 0
+    const stageLower = currentStage.toLowerCase()
+    const idx = PIPELINE_STAGES.findIndex((s) =>
+      s.match.some((m) => stageLower.includes(m))
+    )
+    return idx >= 0 ? idx : 3
+  })()
+
+  const handleConfirmResolution = async () => {
+    if (!checkpoint || !selectedResolutionId) return
+    await resumeWorkflow(checkpoint.workflowId, selectedResolutionId)
+  }
+
   return (
     <>
       <style>{`
-        /* ── Full-viewport overlay (covers navbar) ────────── */
         @keyframes igBgShift {
           0%   { background-position: 0% 50%; }
           50%  { background-position: 100% 50%; }
@@ -38,253 +84,411 @@ export function ItineraryGenerationPage() {
           flex-direction: column;
           align-items: center;
           justify-content: center;
-          padding: 48px 24px 56px;
-          gap: 0;
+          padding: clamp(24px, 4vw, 48px);
           background: linear-gradient(
             135deg,
             #FFF8EC 0%,
-            #F8F4FF 30%,
-            #EDF8EC 60%,
+            #F0FDF4 30%,
+            #F5F3FF 60%,
             #FFF3E0 100%
           );
           background-size: 300% 300%;
-          animation: igBgShift 18s ease infinite;
+          animation: igBgShift 20s ease infinite;
+          overflow-y: auto;
         }
 
-        /* Decorative background blobs */
         .ig-blob {
           position: absolute;
           border-radius: 50%;
-          filter: blur(80px);
+          filter: blur(90px);
           pointer-events: none;
         }
         .ig-blob-1 {
           width: 500px; height: 400px;
-          background: rgba(255, 214, 120, 0.22);
+          background: rgba(255, 214, 120, 0.25);
           top: -100px; left: -80px;
-          animation: igBlob1 16s ease-in-out infinite;
         }
         .ig-blob-2 {
-          width: 400px; height: 360px;
-          background: rgba(168, 216, 234, 0.20);
+          width: 450px; height: 400px;
+          background: rgba(168, 216, 234, 0.22);
           bottom: -80px; right: -60px;
-          animation: igBlob2 20s ease-in-out infinite;
-        }
-        .ig-blob-3 {
-          width: 300px; height: 280px;
-          background: rgba(200, 223, 160, 0.18);
-          top: 40%; left: 60%;
-          animation: igBlob3 13s ease-in-out infinite;
         }
 
-        @keyframes igBlob1 {
-          0%,100% { transform: translate(0,0) scale(1); }
-          50% { transform: translate(30px, 20px) scale(1.05); }
-        }
-        @keyframes igBlob2 {
-          0%,100% { transform: translate(0,0) scale(1); }
-          50% { transform: translate(-25px, -18px) scale(1.04); }
-        }
-        @keyframes igBlob3 {
-          0%,100% { transform: translate(0,0) scale(1); }
-          50% { transform: translate(15px, -20px) scale(1.06); }
-        }
-
-        /* ── Cancel button ───────────────────────────────────── */
         .ig-cancel-btn {
           position: fixed;
-          top: 20px;
-          right: 24px;
-          background: rgba(255,255,255,0.78);
-          backdrop-filter: blur(12px);
-          -webkit-backdrop-filter: blur(12px);
-          border: 1.5px solid rgba(255,255,255,0.85);
-          border-radius: 24px;
-          padding: 8px 22px;
-          font-family: var(--font-ui);
-          font-size: 0.875rem;
+          top: 24px;
+          right: 28px;
+          background: rgba(255,255,255,0.82);
+          backdrop-filter: blur(16px);
+          -webkit-backdrop-filter: blur(16px);
+          border: 1px solid rgba(255,255,255,0.9);
+          border-radius: 999px;
+          padding: 10px 24px;
+          font-size: 0.9rem;
           font-weight: 700;
-          color: #64748B;
+          color: #475569;
           cursor: pointer;
-          transition: all 0.25s ease;
-          box-shadow: 0 4px 16px rgba(0,0,0,0.07);
+          transition: all 0.2s ease;
+          box-shadow: 0 4px 16px rgba(0,0,0,0.06);
           z-index: 300;
         }
         .ig-cancel-btn:hover {
-          background: rgba(255,255,255,0.95);
-          color: #334155;
-          box-shadow: 0 6px 20px rgba(0,0,0,0.1);
+          background: #FFFFFF;
+          color: #0F172A;
           transform: translateY(-1px);
+          box-shadow: 0 8px 24px rgba(0,0,0,0.1);
         }
 
-        /* ── Card wrapper ────────────────────────────────────── */
         .ig-card {
           position: relative;
           z-index: 1;
           width: 100%;
-          max-width: 600px;
-          background: rgba(255, 255, 255, 0.7);
-          backdrop-filter: blur(24px);
-          -webkit-backdrop-filter: blur(24px);
-          border-radius: 40px;
-          border: 1px solid rgba(255, 255, 255, 0.8);
-          box-shadow: 0 24px 60px rgba(0,0,0,0.08);
-          padding: 32px;
+          max-width: 680px;
+          background: rgba(255, 255, 255, 0.82);
+          backdrop-filter: blur(28px);
+          -webkit-backdrop-filter: blur(28px);
+          border-radius: 36px;
+          border: 1px solid rgba(255, 255, 255, 0.95);
+          box-shadow: 0 24px 64px rgba(0,0,0,0.08);
+          padding: clamp(24px, 4vw, 40px);
           display: flex;
           flex-direction: column;
           align-items: center;
         }
 
-        /* ── Scene wrapper ───────────────────────────────────── */
-        .ig-scene {
-          width: 100%;
-          flex-shrink: 0;
-        }
-
-        /* ── Text block ──────────────────────────────────────── */
-        .ig-text {
-          text-align: center;
-          margin-top: 16px;
-        }
-
-        @keyframes igTitleIn {
-          from { opacity: 0; transform: translateY(16px); }
-          to   { opacity: 1; transform: translateY(0); }
-        }
-
-        .ig-title {
-          font-family: var(--font-editorial);
-          font-size: clamp(2rem, 5vw, 3.4rem);
-          font-weight: 800;
-          color: #2B2D42;
-          letter-spacing: -1.5px;
-          line-height: 1.1;
-          margin: 0 0 12px;
-          animation: igTitleIn 0.8s ease 0.4s both;
-        }
-
-        .ig-subtitle {
-          font-family: var(--font-ui);
-          font-size: clamp(0.9rem, 2vw, 1.05rem);
-          color: #6B7280;
-          font-weight: 500;
-          margin: 0;
-          animation: igTitleIn 0.8s ease 0.7s both;
-          opacity: 0;
-        }
-
-        /* ── Stage pill ──────────────────────────────────────── */
-        @keyframes igStagePop {
-          0%   { opacity: 0; transform: scale(0.85) translateY(6px); }
-          60%  { transform: scale(1.04) translateY(-2px); }
-          100% { opacity: 1; transform: scale(1) translateY(0); }
-        }
-
         .ig-stage-pill {
           display: inline-flex;
           align-items: center;
-          gap: 8px;
-          margin-top: 20px;
-          background: rgba(255,255,255,0.75);
-          backdrop-filter: blur(14px);
-          border: 1.5px solid rgba(255,255,255,0.85);
-          border-radius: 24px;
-          padding: 8px 20px;
-          box-shadow:
-            0 6px 24px rgba(0,0,0,0.07),
-            inset 0 1px 0 rgba(255,255,255,0.9);
-          animation: igStagePop 0.55s cubic-bezier(0.34,1.56,0.64,1) 1s both;
+          gap: 10px;
+          background: rgba(255,255,255,0.9);
+          backdrop-filter: blur(12px);
+          border: 1px solid rgba(0,0,0,0.06);
+          border-radius: 999px;
+          padding: 8px 22px;
+          box-shadow: 0 6px 20px rgba(0,0,0,0.04);
+          margin-top: 14px;
         }
 
         .ig-stage-dot {
-          width: 8px;
-          height: 8px;
+          width: 9px;
+          height: 9px;
           border-radius: 50%;
-          background: #FF9B6B;
+          background: var(--color-primary, #0D9488);
           animation: igDotPulse 1.4s ease-in-out infinite;
-          flex-shrink: 0;
         }
         @keyframes igDotPulse {
           0%,100% { opacity: 1; transform: scale(1); }
-          50%     { opacity: 0.5; transform: scale(0.75); }
+          50%     { opacity: 0.4; transform: scale(0.75); }
         }
 
-        .ig-stage-text {
-          font-family: var(--font-ui);
-          font-size: 0.875rem;
-          font-weight: 600;
-          color: #475569;
-          letter-spacing: 0.2px;
-        }
-
-        /* ── Error state ─────────────────────────────────────── */
-        .ig-error-wrap {
-          position: relative;
-          z-index: 1;
+        /* ── HITL Checkpoint Modal ────────────────────────────── */
+        .hitl-container {
           width: 100%;
-          max-width: 540px;
-        }
-
-        @media (max-width: 640px) {
-          .ig-root { padding: 32px 16px 48px; }
-          .ig-cancel-btn { top: 16px; right: 16px; }
+          background: #FFFFFF;
+          border-radius: 28px;
+          border: 1.5px solid var(--color-primary, #0D9488);
+          box-shadow: 0 16px 48px rgba(13, 148, 136, 0.15);
+          padding: 28px;
+          margin-top: 20px;
+          animation: fade-up 0.3s ease;
         }
       `}</style>
 
       <div className="ig-root">
-        {/* Background blobs */}
         <div className="ig-blob ig-blob-1" />
         <div className="ig-blob ig-blob-2" />
-        <div className="ig-blob ig-blob-3" />
 
-        {/* Cancel */}
-        {isGenerating && (
+        {/* Cancel Button */}
+        {(isGenerating || checkpoint) && (
           <button
             className="ig-cancel-btn"
             type="button"
-            onClick={() => { cancel(); navigate('/') }}
+            onClick={() => {
+              cancel()
+              navigate('/')
+            }}
           >
-            Cancel
+            Cancel Trip Generation
           </button>
         )}
 
-        {/* Error state */}
+        {/* Error State */}
         {error && (
-          <div className="ig-error-wrap">
+          <div style={{ position: 'relative', zIndex: 1, width: '100%', maxWidth: '560px' }}>
             <Alert
               type="error"
-              title="Generation Failed"
+              title="Generation Interrupted"
               message={error}
               action={
                 <button
                   className="btn btn-primary"
                   onClick={() => navigate('/')}
-                  style={{ borderRadius: '12px', padding: '8px 24px' }}
+                  style={{ borderRadius: '12px', padding: '10px 24px', fontWeight: 700 }}
                 >
-                  Back to planner
+                  Return to Planner
                 </button>
               }
             />
           </div>
         )}
 
-        {/* Main loading scene */}
-        {isGenerating && !error && (
+        {/* HITL Checkpoint Interactivity Mode */}
+        {checkpoint && !error && (
+          <div className="ig-card" style={{ maxWidth: '640px' }}>
+            <div style={{ textAlign: 'center', marginBottom: '20px' }}>
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '8px',
+                  background: 'rgba(245, 158, 11, 0.12)',
+                  color: '#B45309',
+                  padding: '6px 16px',
+                  borderRadius: '999px',
+                  fontSize: '0.82rem',
+                  fontWeight: 800,
+                  marginBottom: '12px',
+                }}
+              >
+                <span>⚡ Human-in-the-Loop Decision</span>
+              </div>
+              <h2 style={{ fontSize: '1.6rem', fontWeight: 800, color: '#0F172A', marginBottom: '8px' }}>
+                Your Input Needed to Optimize Trip
+              </h2>
+              <p style={{ fontSize: '0.95rem', color: '#475569', lineHeight: 1.5 }}>
+                {checkpoint.issue.message}
+              </p>
+              {checkpoint.issue.suggestion && (
+                <p style={{ fontSize: '0.85rem', color: '#64748B', marginTop: '6px', fontStyle: 'italic' }}>
+                  💡 Recommendation: {checkpoint.issue.suggestion}
+                </p>
+              )}
+            </div>
+
+            {/* Resolution Options */}
+            <div style={{ width: '100%', display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '24px' }}>
+              {checkpoint.options.map((opt) => {
+                const isSelected = selectedResolutionId === opt.id
+                return (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setSelectedResolutionId(opt.id)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'flex-start',
+                      gap: '14px',
+                      padding: '14px 18px',
+                      borderRadius: '16px',
+                      border: '2px solid',
+                      borderColor: isSelected ? 'var(--color-primary, #0D9488)' : 'rgba(0,0,0,0.08)',
+                      background: isSelected ? 'rgba(13, 148, 136, 0.05)' : '#FFFFFF',
+                      cursor: 'pointer',
+                      textAlign: 'left',
+                      transition: 'all 0.15s ease',
+                      boxShadow: isSelected ? '0 4px 16px rgba(13, 148, 136, 0.12)' : 'none',
+                    }}
+                  >
+                    <div
+                      style={{
+                        width: '20px',
+                        height: '20px',
+                        borderRadius: '50%',
+                        border: '2px solid',
+                        borderColor: isSelected ? 'var(--color-primary, #0D9488)' : '#94A3B8',
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        marginTop: '2px',
+                        flexShrink: 0,
+                      }}
+                    >
+                      {isSelected && (
+                        <div
+                          style={{
+                            width: '10px',
+                            height: '10px',
+                            borderRadius: '50%',
+                            background: 'var(--color-primary, #0D9488)',
+                          }}
+                        />
+                      )}
+                    </div>
+                    <div style={{ flex: 1 }}>
+                      <span style={{ display: 'block', fontWeight: 700, fontSize: '0.95rem', color: '#0F172A' }}>
+                        {opt.label}
+                      </span>
+                      {opt.description && (
+                        <span style={{ display: 'block', fontSize: '0.82rem', color: '#64748B', marginTop: '2px' }}>
+                          {opt.description}
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+
+            {/* Resume Button */}
+            <button
+              type="button"
+              onClick={handleConfirmResolution}
+              disabled={isResuming || !selectedResolutionId}
+              className="btn btn-primary btn-lg"
+              style={{
+                width: '100%',
+                borderRadius: '16px',
+                fontWeight: 800,
+                fontSize: '1rem',
+                boxShadow: '0 8px 24px rgba(13, 148, 136, 0.25)',
+              }}
+            >
+              {isResuming ? 'Applying Decision & Resuming...' : '✓ Confirm & Continue Generation'}
+            </button>
+          </div>
+        )}
+
+        {/* Regular Generation & Streaming State */}
+        {!checkpoint && !error && (isGenerating || isResuming) && (
           <div className="ig-card">
-            <div className="ig-scene">
+            {/* 3D Visual Scene */}
+            <div style={{ width: '100%', flexShrink: 0 }}>
               <TravelLoadingScene />
             </div>
 
-            <div className="ig-text">
-              <h1 className="ig-title">Curating your trip</h1>
-              <p className="ig-subtitle">
-                Cartena AI is building a highly tailored itinerary based on your preferences.
+            {/* Title & Stage */}
+            <div style={{ textAlign: 'center', marginTop: '16px', width: '100%' }}>
+              <h1
+                style={{
+                  fontSize: 'clamp(1.8rem, 4vw, 2.5rem)',
+                  fontWeight: 800,
+                  color: '#1E293B',
+                  letterSpacing: '-0.8px',
+                  marginBottom: '8px',
+                }}
+              >
+                Crafting Your Journey
+              </h1>
+
+              <p style={{ fontSize: '0.95rem', color: '#64748B', margin: '0 auto 16px', maxWidth: '440px' }}>
+                Cartena AI is grounding locations, researching verified spots, and architecting your daily route.
               </p>
 
+              {/* Real-time Stage Pill */}
               {currentStage && (
                 <div className="ig-stage-pill">
                   <div className="ig-stage-dot" />
-                  <span className="ig-stage-text">{currentStage}</span>
+                  <span style={{ fontSize: '0.9rem', fontWeight: 700, color: '#334155' }}>
+                    {currentStage}
+                  </span>
+                </div>
+              )}
+
+              {/* Pipeline Progress Indicator */}
+              <div
+                style={{
+                  display: 'flex',
+                  justifyContent: 'center',
+                  gap: '6px',
+                  marginTop: '20px',
+                  padding: '0 8px',
+                  flexWrap: 'wrap',
+                }}
+              >
+                {PIPELINE_STAGES.map((s, idx) => {
+                  const isCompleted = idx < activeStageIndex
+                  const isCurrent = idx === activeStageIndex
+                  return (
+                    <div
+                      key={s.id}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: '5px',
+                        padding: '4px 10px',
+                        borderRadius: '999px',
+                        fontSize: '0.72rem',
+                        fontWeight: 700,
+                        background: isCurrent
+                          ? 'var(--color-primary, #0D9488)'
+                          : isCompleted
+                          ? 'rgba(13, 148, 136, 0.12)'
+                          : 'rgba(0,0,0,0.04)',
+                        color: isCurrent
+                          ? '#FFFFFF'
+                          : isCompleted
+                          ? 'var(--color-primary, #0D9488)'
+                          : '#94A3B8',
+                        transition: 'all 0.3s ease',
+                      }}
+                    >
+                      <span>{s.icon}</span>
+                      <span>{s.label}</span>
+                    </div>
+                  )
+                })}
+              </div>
+
+              {/* Soft Warnings Banner */}
+              {warnings.length > 0 && (
+                <div
+                  style={{
+                    marginTop: '16px',
+                    padding: '8px 14px',
+                    borderRadius: '12px',
+                    background: 'rgba(245, 158, 11, 0.1)',
+                    border: '1px solid rgba(245, 158, 11, 0.25)',
+                    fontSize: '0.8rem',
+                    color: '#92400E',
+                    textAlign: 'left',
+                  }}
+                >
+                  <span style={{ fontWeight: 700 }}>💡 Notice: </span>
+                  {warnings[warnings.length - 1]}
+                </div>
+              )}
+
+              {/* Streaming Tokens / Live Output Toggle */}
+              {streamedText && (
+                <div style={{ marginTop: '20px', width: '100%', textAlign: 'left' }}>
+                  <button
+                    type="button"
+                    onClick={() => setShowStreamLogs(!showStreamLogs)}
+                    style={{
+                      background: 'transparent',
+                      border: 'none',
+                      color: '#64748B',
+                      fontSize: '0.8rem',
+                      fontWeight: 600,
+                      cursor: 'pointer',
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: '4px',
+                      margin: '0 auto',
+                    }}
+                  >
+                    <span>{showStreamLogs ? '▲ Hide Live Stream Output' : '▼ View Live AI Generation Stream'}</span>
+                  </button>
+
+                  {showStreamLogs && (
+                    <div
+                      style={{
+                        marginTop: '10px',
+                        background: '#0F172A',
+                        color: '#38BDF8',
+                        padding: '12px 16px',
+                        borderRadius: '16px',
+                        fontSize: '0.78rem',
+                        fontFamily: 'monospace',
+                        maxHeight: '140px',
+                        overflowY: 'auto',
+                        whiteSpace: 'pre-wrap',
+                        boxShadow: 'inset 0 2px 8px rgba(0,0,0,0.5)',
+                      }}
+                    >
+                      {streamedText.slice(-600)}
+                    </div>
+                  )}
                 </div>
               )}
             </div>

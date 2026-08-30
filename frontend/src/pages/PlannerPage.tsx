@@ -4,6 +4,7 @@ import { useSystemStore } from '../store/systemStore'
 import { useGenerateItinerary } from '../hooks/useGenerateItinerary'
 import { TripForm } from '../components/itinerary/TripForm'
 import { InteractiveGlobe } from '../components/globe/InteractiveGlobe'
+import { CartenaEngine } from '../components/CartenaEngine'
 import { getItineraries } from '../services/api'
 import { getVisitedPlaces } from '../api/travelMemory'
 import type { TripRequest, ItinerarySummary } from '../types/itinerary'
@@ -252,13 +253,16 @@ export function PlannerPage() {
           )}
         </div>
 
-        {/* Bottom Wavy SVG Divider */}
+        {/* Bottom Wavy SVG Divider: Recent Journeys → CartenaEngine */}
         <div className="wave-divider bottom" style={{ zIndex: 1 }}>
           <svg viewBox="0 0 1200 120" preserveAspectRatio="none">
-            <path d="M0,60 C300,120 900,0 1200,60 V120 H0 Z" style={{ fill: '#E0F7FA' }}></path>
+            <path d="M0,60 C300,120 900,0 1200,60 V120 H0 Z" style={{ fill: '#F4F0FF' }}></path>
           </svg>
         </div>
       </div>
+
+      {/* ── CARTENA ENGINE SHOWCASE ─────────────────────────────────────────── */}
+      <CartenaEngine />
 
       {/* ── GLOBE / REMEMBER ───────────────────────────────────────────────────── */}
       <div style={{ padding: 'var(--space-16) 0 var(--space-24) 0', position: 'relative', background: '#E0F7FA' }}>

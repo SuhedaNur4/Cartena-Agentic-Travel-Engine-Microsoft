@@ -1,4 +1,4 @@
-﻿interface WeatherData {
+interface WeatherData {
   condition: 'sunny' | 'rain' | 'storm' | 'cloudy' | 'snow' | 'partly_cloudy'
   temp: number
   wind: number
@@ -94,23 +94,73 @@ export function ClayWeather({ weather, cityName, dateStr }: ClayWeatherProps) {
   )
 }
 
-export function getMockWeatherData(text: string, dayNumber: number): WeatherData {
+export function getMockWeatherData(
+  text: string,
+  dayNumber: number,
+  cityName?: string,
+  dateStr?: string,
+): WeatherData {
   const lower = text.toLowerCase()
+  const cityLower = (cityName || '').toLowerCase()
   const isStorm = lower.includes('storm') || lower.includes('thunder') || lower.includes('lightning')
   const isSnow  = lower.includes('snow') || lower.includes('blizzard') || lower.includes('frost')
   const isRain  = lower.includes('rain') || lower.includes('shower') || lower.includes('drizzle')
   const isCloud = lower.includes('cloud') || lower.includes('overcast') || lower.includes('fog')
 
-  const seed = dayNumber * 7 + 13
-  const temp = 12 + (seed % 20)
-  const wind = 5 + (seed % 18)
-  const precip = isRain || isStorm ? 55 + (seed % 35) : isCloud ? 20 + (seed % 25) : 5 + (seed % 15)
+  // Parse month from dateStr if provided
+  let month = 8 // Default to September (8 in 0-indexed JS Date, 9th month)
+  if (dateStr) {
+    const d = new Date(dateStr)
+    if (!isNaN(d.getTime())) {
+      month = d.getMonth()
+    }
+  }
+
+  // Determine base temperature by climate region
+  const isMed = /kemer|antalya|kas|kaş|fethiye|bodrum|alanya|marmaris|izmir|mugla|muğla|cyprus|greece|athens|santorini|rhodes|rome|naples|sicily|barcelona|malaga|nice/i.test(cityLower)
+  const isTropical = /bali|thailand|bangkok|phuket|maldives|hawaii|caribbean|cancun|singapore|vietnam/i.test(cityLower)
+  const isEastAsia = /japan|tokyo|kyoto|osaka|seoul|korea|shanghai|beijing|hong kong/i.test(cityLower)
+  const isNorthEurope = /london|paris|amsterdam|berlin|scotland|norway|sweden|iceland|dublin/i.test(cityLower)
+
+  let baseTemp = 24
+  if (isMed) {
+    // Mediterranean climate
+    if (month >= 5 && month <= 8) {
+      baseTemp = 30 // Summer / September: 30°C
+    } else if (month === 4 || month === 9) {
+      baseTemp = 25 // May / October: 25°C
+    } else if (month >= 10 || month <= 2) {
+      baseTemp = 17 // Winter: 17°C
+    } else {
+      baseTemp = 21
+    }
+  } else if (isTropical) {
+    baseTemp = 31 // Year-round tropical: 31°C
+  } else if (isEastAsia) {
+    if (month >= 5 && month <= 8) baseTemp = 29
+    else if (month === 3 || month === 4 || month === 9 || month === 10) baseTemp = 20
+    else baseTemp = 9
+  } else if (isNorthEurope) {
+    if (month >= 5 && month <= 8) baseTemp = 22
+    else if (month === 3 || month === 4 || month === 9 || month === 10) baseTemp = 15
+    else baseTemp = 6
+  } else {
+    // General default
+    baseTemp = 23
+  }
+
+  const seed = (dayNumber * 7 + 13) % 5
+  const temp = baseTemp + (seed - 2) // slight ±2° variance per day
+  const wind = 8 + ((dayNumber * 3) % 12)
+  const precip = isRain || isStorm ? 60 + ((dayNumber * 5) % 30) : isCloud ? 20 + (dayNumber % 15) : 0 + (dayNumber % 8)
 
   if (isStorm) return { condition: 'storm',        temp, wind, precip, desc: 'Thunderstorm' }
-  if (isSnow)  return { condition: 'snow',          temp: temp - 10, wind, precip, desc: 'Light Snow' }
+  if (isSnow)  return { condition: 'snow',          temp: Math.min(temp, 2), wind, precip, desc: 'Light Snow' }
   if (isRain)  return { condition: 'rain',          temp, wind, precip, desc: 'Light Rain' }
   if (isCloud) return { condition: 'partly_cloudy', temp, wind, precip, desc: 'Partly Cloudy' }
 
-  const fallbacks: WeatherData['condition'][] = ['sunny','partly_cloudy','sunny','partly_cloudy','cloudy']
-  return { condition: fallbacks[dayNumber % fallbacks.length], temp, wind, precip, desc: 'Clear Sky' }
+  const fallbacks: WeatherData['condition'][] = ['sunny', 'sunny', 'partly_cloudy', 'sunny', 'sunny']
+  const condition = fallbacks[dayNumber % fallbacks.length]
+  const desc = condition === 'sunny' ? 'Sunny & Clear' : 'Partly Cloudy'
+  return { condition, temp, wind, precip, desc }
 }

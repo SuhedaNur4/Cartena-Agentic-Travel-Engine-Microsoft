@@ -6,27 +6,35 @@ import { useRegenerateDay } from '../../hooks/useRegenerateDay'
 import { MapWidget } from './MapWidget'
 import { ClayWeather, getMockWeatherData } from './ClayWeather'
 
-const TIME_SLOTS: { key: 'morning' | 'afternoon' | 'evening'; label: string; theme: string; icon: React.ReactNode }[] = [
-  { key: 'morning',   label: 'Morning', theme: '#FFF9C4', icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/></svg> },
-  { key: 'afternoon', label: 'Afternoon', theme: '#FFE0B2', icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="5"/><path d="M12 1v2M12 21v2M4.2 4.2l1.4 1.4M18.4 18.4l1.4 1.4M1 12h2M21 12h2M4.2 19.8l1.4-1.4M18.4 5.6l1.4-1.4"/></svg> }, // Same as morning for now, can be adjusted
-  { key: 'evening',   label: 'Evening', theme: '#BBDEFB', icon: <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg> },
+const TIME_SLOTS: {
+  key: 'morning' | 'afternoon' | 'evening'
+  label: string
+  theme: string
+  icon: string
+  accent: string
+}[] = [
+  { key: 'morning', label: 'Morning', theme: '#FFFBEB', icon: '🌅', accent: '#F59E0B' },
+  { key: 'afternoon', label: 'Afternoon', theme: '#EFF6FF', icon: '☀️', accent: '#3B82F6' },
+  { key: 'evening', label: 'Evening', theme: '#F5F3FF', icon: '🌙', accent: '#8B5CF6' },
 ]
 
-// ── Clay illustration matcher ───────────────────────────────────────────────
 const CLAY_SCENES: { keywords: string[]; src: string; label: string }[] = [
+  { keywords: ['turkey', 'türkiye', 'istanbul', 'antalya', 'cappadocia', 'kapadokya', 'izmir', 'alaçatı', 'bodrum', 'kaş', 'fethiye', 'kemer', 'göreme'], src: '/clay-turkey.jpg', label: 'Turkish & Mediterranean scene' },
+  { keywords: ['africa', 'afrika', 'egypt', 'cairo', 'morocco', 'marrakech', 'safari', 'kenya', 'tanzania', 'south africa', 'cape town', 'zanzibar', 'nairobi'], src: '/clay-africa.jpg', label: 'African safari & landscape scene' },
+  { keywords: ['america', 'usa', 'united states', 'new york', 'nyc', 'san francisco', 'los angeles', 'california', 'las vegas', 'miami', 'chicago', 'canada', 'brazil', 'mexico', 'latin america'], src: '/clay-america.jpg', label: 'American landmark scene' },
   { keywords: ['japan', 'kyoto', 'tokyo', 'osaka', 'nara', 'hiroshima', 'hokkaido'], src: '/clay-japan.jpg', label: 'Japan scene' },
-  { keywords: ['thailand', 'bangkok', 'chiang mai', 'bali', 'lombok', 'phuket', 'asia', 'cambodia', 'vietnam', 'hanoi', 'ho chi minh'], src: '/clay-asia.jpg', label: 'Asia scene' },
-  { keywords: ['beach', 'island', 'maldives', 'hawaii', 'carribean', 'caribbean', 'cancun', 'bora bora', 'tropical', 'fiji', 'mauritius', 'phuket', 'ko', 'krabi', 'goa'], src: '/clay-beach.jpg', label: 'Beach scene' },
-  { keywords: ['paris', 'france', 'london', 'england', 'uk', 'europe', 'amsterdam', 'rome', 'italy', 'spain', 'barcelona', 'madrid', 'berlin', 'prague', 'lisbon', 'vienna', 'brussels', 'zurich', 'lyon', 'milan', 'florence', 'venice'], src: '/clay-europe.jpg', label: 'European city scene' },
-  { keywords: ['germany', 'bavaria', 'munich', 'alps', 'switzerland', 'austria', 'innsbruck', 'salzburg', 'ski', 'mountain', 'hiking', 'trekking'], src: '/clay-mountain.jpg', label: 'Mountain scene' },
-  { keywords: ['camp', 'camping', 'forest', 'nature', 'patagonia', 'national park', 'yellowstone', 'yosemite', 'stars', 'stargazing', 'night sky'], src: '/clay-camping.jpg', label: 'Camping scene' },
+  { keywords: ['thailand', 'bangkok', 'chiang mai', 'bali', 'lombok', 'phuket', 'asia', 'vietnam'], src: '/clay-asia.jpg', label: 'Asia scene' },
+  { keywords: ['beach', 'island', 'maldives', 'hawaii', 'caribbean', 'cancun', 'bora bora'], src: '/clay-beach.jpg', label: 'Beach scene' },
+  { keywords: ['paris', 'france', 'london', 'uk', 'europe', 'rome', 'italy', 'spain', 'barcelona', 'berlin', 'amsterdam'], src: '/clay-europe.jpg', label: 'European city scene' },
+  { keywords: ['germany', 'munich', 'switzerland', 'austria', 'mountain', 'hiking', 'alps'], src: '/clay-mountain.jpg', label: 'Mountain scene' },
+  { keywords: ['camp', 'camping', 'forest', 'nature', 'national park', 'yellowstone', 'stars'], src: '/clay-camping.jpg', label: 'Nature scene' },
 ]
 const DEFAULT_CLAY = '/clay-loading.jpg'
 
 function getClayScene(city?: string, destination?: string): { src: string; label: string } {
   const text = [city, destination].filter(Boolean).join(' ').toLowerCase()
   for (const scene of CLAY_SCENES) {
-    if (scene.keywords.some(kw => text.includes(kw))) {
+    if (scene.keywords.some((kw) => text.includes(kw))) {
       return { src: scene.src, label: scene.label }
     }
   }
@@ -47,50 +55,114 @@ function mapsUrl(location: string, destination?: string): string {
 }
 
 function parseDescription(description: string) {
-  const regex = /(?=(?:^|\n)\s*\d{2}:\d{2}(?:\s*[-—]\s*\d{2}:\d{2})?)/;
-  return description.split(regex).filter(p => p.trim());
+  const regex = /(?=(?:^|\n)\s*\d{2}:\d{2}(?:\s*[-—]\s*\d{2}:\d{2})?)/
+  return description.split(regex).filter((p) => p.trim())
+}
+
+function extractPriceAndClean(text: string): { cleanText: string; price: string | null; duration: string | null } {
+  let cleanText = text
+  let price: string | null = null
+  let duration: string | null = null
+
+  // 1. Combined duration & price patterns like: (~3h, ~$30), (~2.5h, ~20€), (~3h, ~15€), (~2h, ~10€)
+  const combinedMatch = cleanText.match(/\((?:~?\s*(\d+(?:\.\d+)?\s*(?:h|hours?|min|minutes?))\s*,\s*(~?\s*[\$€₺]?\s*[\d\s\-–—]+(?:\s*(?:USD|EUR|TL|\$|€|₺))?(?:\s*(?:\/|per)\s*person)?))\)/i)
+  if (combinedMatch) {
+    duration = combinedMatch[1].trim()
+    price = combinedMatch[2].trim()
+    cleanText = cleanText.replace(combinedMatch[0], '').trim()
+  }
+
+  // 2. Category + price like: (nightlife; ~$15/person) or (dining; ~$20)
+  const catPriceMatch = cleanText.match(/\((?:[a-zA-Z\s]+;\s*)(~?\s*[\$€₺]?\s*[\d\s\-–—]+(?:\s*(?:USD|EUR|TL|\$|€|₺))?(?:\s*(?:\/|per)\s*person)?)\)/i)
+  if (catPriceMatch) {
+    price = catPriceMatch[1].trim()
+    cleanText = cleanText.replace(catPriceMatch[0], '').trim()
+  }
+
+  // 3. Standalone price patterns like: (~$15), (~20€), (approx 15 USD per person), (~$15/person), (approx 20 USD)
+  if (!price) {
+    const pricePatterns = [
+      /\((?:approx\.?\s*)?(~?\s*[\$€₺]?\s*[\d\s\-–—]+(?:\s*(?:USD|EUR|TL|\$|€|₺))?(?:\s*(?:\/|per)\s*person)?)\)/i,
+      /\((?:~?\s*[\$€₺]|\$?\s*~)\s*([\d\s\-–—]+(?:USD|EUR|TL|\$|€|₺)?(?:\s*(?:\/|per)\s*person)?)\)/i,
+      /\b(?:approx\.?\s*)(\d+\s*(?:USD|EUR|TL|\$|€|₺)(?:\s*(?:\/|per)\s*person)?)/i,
+    ]
+    for (const pattern of pricePatterns) {
+      const m = cleanText.match(pattern)
+      if (m && m[1] && /\d/.test(m[1])) {
+        price = m[1].trim()
+        cleanText = cleanText.replace(m[0], '').trim()
+        break
+      }
+    }
+  }
+
+  // 4. Standalone duration patterns like: (~3h), (~2.5 hours), (~1-2h), (~45 min)
+  if (!duration) {
+    const durMatch = cleanText.match(/\((~?\s*\d+(?:\.\d+)?\s*(?:h|hours?|min|minutes?))\)/i)
+    if (durMatch) {
+      duration = durMatch[1].trim()
+      cleanText = cleanText.replace(durMatch[0], '').trim()
+    }
+  }
+
+  // 5. Clean parenthetical category tags: (nature), (culture), (nightlife), (food), (beach), (historical), etc.
+  cleanText = cleanText.replace(/\((?:nature|culture|nightlife|food|beach|history|historical|shopping|adventure|relaxation|sightseeing|leisure|art|dining)\)/gi, '').trim()
+
+  // Format price nicely
+  if (price) {
+    price = price.replace(/^approx\.?\s*/i, '~')
+    if (!price.startsWith('~') && !price.startsWith('$') && !price.startsWith('€') && !price.startsWith('₺')) {
+      price = `~${price}`
+    }
+  }
+
+  // Format duration nicely
+  if (duration && !duration.startsWith('~')) {
+    duration = `~${duration}`
+  }
+
+  // Clean trailing/dangling punctuation
+  cleanText = cleanText
+    .replace(/\s{2,}/g, ' ')
+    .replace(/\s*,\s*—/g, ' —')
+    .replace(/\s*—\s*—/g, ' —')
+    .replace(/\s*,\s*for\s+lunch/i, ' for lunch')
+    .replace(/\(\s*\)/g, '')
+    .trim()
+
+  return { cleanText, price, duration }
 }
 
 function extractLocations(description: string) {
-  const regex = /\b\d{2}:\d{2}(?:\s*[-—]\s*\d{2}:\d{2})?(?:\s*[-—]\s*)?([^\(\n]+)/g;
-  let match;
-  const locs = [];
+  const regex = /\b\d{2}:\d{2}(?:\s*[-—]\s*\d{2}:\d{2})?(?:\s*[-—]\s*)?([^\(\n]+)/g
+  let match
+  const locs: string[] = []
   while ((match = regex.exec(description)) !== null) {
-     let loc = match[1].trim();
-     loc = loc.split(' — ')[0].split(' - ')[0].trim();
-     if (loc && loc.length > 2) locs.push(loc);
+    let loc = match[1].trim()
+    loc = loc.split(' — ')[0].split(' - ')[0].trim()
+    if (loc && loc.length > 2) locs.push(loc)
   }
-  return locs;
+  return locs
 }
 
-function calcDistanceKm(lat1: number, lon1: number, lat2: number, lon2: number): number {
-  const R = 6371
-  const dLat = (lat2 - lat1) * Math.PI / 180
-  const dLon = (lon2 - lon1) * Math.PI / 180
-  const a = Math.sin(dLat/2) * Math.sin(dLat/2) +
-            Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
-            Math.sin(dLon/2) * Math.sin(dLon/2)
-  const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1-a))
-  return R * c
-}
-
-function estimateTransit(distKm: number): { mode: string, icon: string, text: string } {
-  if (distKm < 2.5) {
-    const mins = Math.ceil((distKm / 5) * 60)
-    return { mode: 'walk', icon: '🚶', text: `${mins} min walk` }
-  } else {
-    const mins = Math.ceil((distKm / 25) * 60)
-    return { mode: 'transit', icon: '🚇', text: `${mins} min transit` }
-  }
-}
-
-
-export function DayCard({ day: initialDay, destination, itineraryId, itineraryStartDate }: DayCardProps) {
+export function DayCard({
+  day: initialDay,
+  destination,
+  itineraryId,
+  itineraryStartDate,
+}: DayCardProps) {
   const [day, setDay] = useState(initialDay)
   const [isEditing, setIsEditing] = useState(false)
-  
+
   const { update, isUpdating, error: updateError } = useUpdateDay()
-  const { regenerate, abort, isRegenerating, currentStage, error: regenError, regeneratedDay } = useRegenerateDay()
+  const {
+    regenerate,
+    abort,
+    isRegenerating,
+    currentStage,
+    error: regenError,
+    regeneratedDay,
+  } = useRegenerateDay()
 
   useEffect(() => {
     return () => abort()
@@ -107,8 +179,8 @@ export function DayCard({ day: initialDay, destination, itineraryId, itinerarySt
       await update(itineraryId, day.day_number, updatedDay)
       setDay(updatedDay)
       setIsEditing(false)
-    } catch (e) {
-      //
+    } catch {
+      // Error handled in hook
     }
   }
 
@@ -116,358 +188,705 @@ export function DayCard({ day: initialDay, destination, itineraryId, itinerarySt
     regenerate(itineraryId, day.day_number)
   }
 
-  const fullText = (day.morning?.description + day.afternoon?.description + day.evening?.description).toLowerCase()
-  const isRainy = fullText.includes('rain') || fullText.includes('shower') || fullText.includes('storm')
-
-  const clayStyle = isRainy ? {
-    background: '#e0e5ec',
-    boxShadow: '9px 9px 16px rgb(163,177,198,0.6), -9px -9px 16px rgba(255,255,255, 0.5)',
-    border: '1px solid rgba(255,255,255,0.2)',
-    borderRadius: '24px'
-  } : {}
+  const clayScene = getClayScene(day.city, destination)
+  const cityLabel = day.city || destination?.split(',')[0].trim() || ''
 
   return (
-    <div className="day-container" style={{ position: 'relative', display: 'grid', gridTemplateColumns: '3fr 2fr', gap: 'var(--space-8)', width: '100%', paddingLeft: '80px', alignItems: 'start' }}>
-      
-      {/* ── THE ROADMAP DOT ─────────────────────────────────────────────────── */}
-      <div style={{ 
-        position: 'absolute', 
-        left: '27px', 
-        top: '40px', 
-        width: '32px', 
-        height: '32px', 
-        borderRadius: '50%', 
-        background: '#FFFFFF', 
-        border: '6px solid #FFD93D', 
-        zIndex: 2,
-        boxShadow: '0 4px 0 rgba(0,0,0,0.05)'
-      }} />
+    <div
+      className="day-container"
+      style={{
+        position: 'relative',
+        display: 'grid',
+        gridTemplateColumns: 'minmax(0, 3fr) minmax(320px, 2fr)',
+        gap: '28px',
+        width: '100%',
+        paddingLeft: '64px',
+        alignItems: 'start',
+        marginBottom: '48px',
+      }}
+    >
+      {/* ── ROADMAP SEQUENCE DOT ────────────────────────────────────────────── */}
+      <div
+        style={{
+          position: 'absolute',
+          left: '18px',
+          top: '36px',
+          width: '32px',
+          height: '32px',
+          borderRadius: '50%',
+          background: '#FFFFFF',
+          border: '5px solid var(--color-primary, #0D9488)',
+          zIndex: 2,
+          boxShadow: '0 4px 12px rgba(13, 148, 136, 0.25)',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          fontSize: '0.75rem',
+          fontWeight: 900,
+          color: 'var(--color-primary, #0D9488)',
+        }}
+      >
+        {day.day_number}
+      </div>
 
-      <div className="card animate-fade-up" style={{ 
-        minWidth: 0,
-        padding: '24px', 
-        overflow: 'hidden', 
-        border: '1px solid var(--color-border)',
-        ...clayStyle 
-      }}>
-        
-        {/* ── Clay banner illustration ─────────────────────────────────────── */}
-        {(() => {
-          const clayScene = getClayScene(day.city, destination)
-          const cityLabel = day.city || destination?.split(',')[0].trim() || ''
-          return (
-            <div className="no-print" style={{
-              position: 'relative',
-              margin: '-24px -24px 24px -24px', /* Edge-to-edge */
-              borderRadius: '24px 24px 0 0',
-              overflow: 'hidden',
-              height: '240px', /* Banner height */
-            }}>
-              {/* Clay image — cover the banner area completely */}
-              <img
-                src={clayScene.src}
-                alt={clayScene.label}
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  objectFit: 'cover',
-                  objectPosition: 'center',
-                  display: 'block',
-                }}
-              />
-              {/* Dark gradient overlay for text readability at the bottom */}
-              <div style={{
-                position: 'absolute', inset: 0,
-                background: 'linear-gradient(to top, rgba(0,0,0,0.6) 0%, transparent 50%)',
-                pointerEvents: 'none'
-              }} />
-              
-              {/* Day badge */}
-              <div style={{
-                position: 'absolute', top: '16px', left: '16px', zIndex: 2,
-                background: 'rgba(255,255,255,0.9)',
-                backdropFilter: 'blur(8px)',
-                borderRadius: '12px', padding: '6px 14px',
-                fontFamily: 'var(--font-ui)', fontSize: '0.8rem', fontWeight: 900,
-                color: '#334155', letterSpacing: '1.5px', textTransform: 'uppercase',
-                boxShadow: '0 4px 12px rgba(0,0,0,0.15)'
-              }}>
-                Day {String(day.day_number).padStart(2, '0')}
-                {(() => {
-                  if (itineraryStartDate) {
-                    const d = new Date(itineraryStartDate)
-                    d.setDate(d.getDate() + day.day_number - 1)
-                    if (!isNaN(d.getTime())) return ` • ${d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`
-                  }
-                  return null
-                })()}
-              </div>
-              
-              {/* City title over the image */}
-              {cityLabel && (
-                <div style={{
-                  position: 'absolute', bottom: '20px', left: '20px', zIndex: 2,
-                  fontFamily: 'var(--font-editorial)', fontSize: '2.5rem', fontWeight: 800,
-                  color: '#FFFFFF',
-                  textShadow: '0 4px 16px rgba(0,0,0,0.4), 0 1px 4px rgba(0,0,0,0.5)',
-                  lineHeight: 1
-                }}>
-                  {cityLabel}
-                </div>
-              )}
-            </div>
-          )
-        })()}
+      {/* ── LEFT COLUMN: MAIN DAY CONTENT ─────────────────────────────────── */}
+      <div
+        className="card animate-fade-up"
+        style={{
+          minWidth: 0,
+          padding: '24px',
+          background: 'var(--color-surface-1, #FFFFFF)',
+          borderRadius: '28px',
+          border: '1px solid var(--color-surface-3, #E2E8F0)',
+          boxShadow: '0 10px 30px rgba(0, 0, 0, 0.04)',
+          overflow: 'hidden',
+        }}
+      >
+        {/* Banner Scene */}
+        <div
+          className="no-print"
+          style={{
+            position: 'relative',
+            margin: '-24px -24px 20px -24px',
+            height: '200px',
+            overflow: 'hidden',
+          }}
+        >
+          <img
+            src={clayScene.src}
+            alt={clayScene.label}
+            style={{
+              width: '100%',
+              height: '100%',
+              objectFit: 'cover',
+              objectPosition: 'center',
+            }}
+          />
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              background: 'linear-gradient(to top, rgba(15, 23, 42, 0.75) 0%, transparent 60%)',
+            }}
+          />
 
-
-        {/* Day title + actions row */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 'var(--space-6)', marginBottom: 'var(--space-6)', paddingBottom: 'var(--space-4)', borderBottom: '2px dashed rgba(0,0,0,0.05)' }}>
-          <div style={{ flex: 1 }}>
-            <div style={{ fontFamily: 'var(--font-editorial)', fontSize: 'var(--text-xl)', color: 'var(--color-text)', fontWeight: 700, letterSpacing: '-0.3px' }}>
-              {(!day.title || day.title.includes('Title not provided')) ? `${day.city || destination?.split(',')[0].trim() || ''}`.trim() : day.title}
-            </div>
+          {/* Day Badge */}
+          <div
+            style={{
+              position: 'absolute',
+              top: '16px',
+              left: '16px',
+              zIndex: 2,
+              background: 'rgba(255, 255, 255, 0.92)',
+              backdropFilter: 'blur(10px)',
+              borderRadius: '12px',
+              padding: '6px 14px',
+              fontSize: '0.8rem',
+              fontWeight: 900,
+              color: '#0F172A',
+              letterSpacing: '1px',
+              boxShadow: '0 4px 12px rgba(0,0,0,0.15)',
+            }}
+          >
+            Day {String(day.day_number).padStart(2, '0')}
+            {(() => {
+              if (itineraryStartDate) {
+                const d = new Date(itineraryStartDate)
+                d.setDate(d.getDate() + day.day_number - 1)
+                if (!isNaN(d.getTime())) {
+                  return ` • ${d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })}`
+                }
+              }
+              return null
+            })()}
           </div>
-          
-          <div className="no-print" style={{ display: 'flex', gap: '8px', alignSelf: 'center' }}>
+
+          {/* City Heading */}
+          {cityLabel && (
+            <div
+              style={{
+                position: 'absolute',
+                bottom: '16px',
+                left: '20px',
+                zIndex: 2,
+                fontSize: '2rem',
+                fontWeight: 800,
+                color: '#FFFFFF',
+                textShadow: '0 2px 10px rgba(0,0,0,0.5)',
+              }}
+            >
+              {cityLabel}
+            </div>
+          )}
+        </div>
+
+        {/* Day Header Title & Action Buttons */}
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            marginBottom: '20px',
+            paddingBottom: '14px',
+            borderBottom: '1px dashed var(--color-surface-3, #E2E8F0)',
+          }}
+        >
+          <h3 style={{ fontSize: '1.25rem', fontWeight: 800, color: 'var(--color-text, #0F172A)', margin: 0 }}>
+            {day.title && !day.title.includes('Title not provided') ? day.title : `${cityLabel} Highlights`}
+          </h3>
+
+          <div className="no-print" style={{ display: 'flex', gap: '8px' }}>
             {!isEditing && !isRegenerating && (
               <>
-                <button className="btn btn-secondary btn-sm" onClick={() => setIsEditing(true)}>Edit</button>
-                <button className="btn btn-secondary btn-sm" onClick={handleRegenerate}>Regenerate</button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={() => setIsEditing(true)}
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-secondary btn-sm"
+                  onClick={handleRegenerate}
+                >
+                  Regenerate
+                </button>
               </>
             )}
             {isRegenerating && (
-              <button className="btn btn-ghost btn-sm" style={{ color: 'var(--color-error)' }} onClick={abort}>Cancel</button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                style={{ color: '#EF4444' }}
+                onClick={abort}
+              >
+                Cancel
+              </button>
             )}
           </div>
         </div>
-        
+
         {regenError && (
-          <div role="alert" style={{ padding: '12px', background: 'var(--color-error-bg)', color: 'var(--color-error)', fontSize: '14px', borderRadius: 'var(--radius-sm)', marginBottom: 'var(--space-4)', fontWeight: 600 }}>
-            Regeneration error: {regenError}
+          <div
+            role="alert"
+            style={{
+              padding: '12px 16px',
+              background: 'rgba(239, 68, 68, 0.1)',
+              color: '#DC2626',
+              fontSize: '0.85rem',
+              borderRadius: '12px',
+              marginBottom: '16px',
+              fontWeight: 600,
+            }}
+          >
+            Regeneration note: {regenError}
           </div>
         )}
 
         {isRegenerating ? (
           <div style={{ padding: '40px 20px', textAlign: 'center' }}>
-            <div className="spinner" style={{ margin: '0 auto', borderTopColor: 'var(--color-brand)' }} />
-            <div style={{ marginTop: '16px', fontFamily: 'var(--font-ui)', fontSize: '16px', color: 'var(--color-text)', fontWeight: 600 }}>
-              Curating new experience...
+            <div className="spinner" style={{ margin: '0 auto' }} />
+            <div style={{ marginTop: '14px', fontSize: '1rem', fontWeight: 700, color: 'var(--color-text)' }}>
+              Re-curating day itinerary...
             </div>
-            <div style={{ marginTop: '4px', fontFamily: 'var(--font-ui)', fontSize: '14px', color: 'var(--color-brand)', fontWeight: 700 }}>
+            <div style={{ marginTop: '4px', fontSize: '0.85rem', color: 'var(--color-primary)', fontWeight: 600 }}>
               {currentStage}
             </div>
           </div>
         ) : isEditing ? (
-          <div style={{ padding: '0 20px 20px' }}>
-            <DayEditor 
-              day={day} 
-              onSave={handleSave} 
-              onCancel={() => setIsEditing(false)} 
-              isSaving={isUpdating} 
-              error={updateError}
-            />
-          </div>
+          <DayEditor
+            day={day}
+            onSave={handleSave}
+            onCancel={() => setIsEditing(false)}
+            isSaving={isUpdating}
+            error={updateError}
+          />
         ) : (
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 'var(--space-8)' }}>
-            
-            {TIME_SLOTS.map(({ key, label, theme, icon }, idx) => {
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
+            {/* Morning, Afternoon, Evening Activity Cards */}
+            {TIME_SLOTS.map(({ key, label, theme, icon, accent }) => {
               const slot = day[key]
               if (!slot?.description) return null
-              
-              let transitBadge = null
-              if (idx < TIME_SLOTS.length - 1) {
-                const nextKey = TIME_SLOTS[idx + 1].key
-                const nextSlot = day[nextKey]
-                if (slot.lat && slot.lon && nextSlot?.lat && nextSlot?.lon) {
-                  const dist = calcDistanceKm(slot.lat, slot.lon, nextSlot.lat, nextSlot.lon)
-                  if (dist > 0.1) {
-                    const est = estimateTransit(dist)
-                    transitBadge = (
-                      <div style={{ 
-                        position: 'absolute', right: '-16px', top: '50%', transform: 'translateY(-50%)', zIndex: 10,
-                        background: 'var(--color-surface)', border: '1px solid var(--color-border)', 
-                        borderRadius: 'var(--radius-pill)', padding: '4px 10px', fontSize: '12px',
-                        fontWeight: 600, color: 'var(--color-text-secondary)', boxShadow: '0 2px 4px rgba(0,0,0,0.05)',
-                        display: 'flex', alignItems: 'center', gap: '4px'
-                      }}>
-                        {est.icon} {est.text}
-                      </div>
-                    )
-                  }
-                }
-              }
 
               return (
-                <div key={key} className="day-card" style={{ display: 'flex', flexDirection: 'column', gap: 'var(--space-4)', background: theme, padding: 'var(--space-6)', borderRadius: 'var(--radius-md)', position: 'relative', border: '1px solid rgba(0,0,0,0.05)', boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.6)' }}>
-                  {transitBadge}
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                    <div style={{ display: 'flex', color: 'var(--color-text-secondary)', opacity: 0.8 }}>{icon}</div>
-                    <div style={{ fontFamily: 'var(--font-ui)', fontWeight: 800, fontSize: '0.875rem', color: 'rgba(0,0,0,0.6)', textTransform: 'uppercase', letterSpacing: '1px' }}>
-                      {label}
+                <div
+                  key={key}
+                  style={{
+                    background: theme,
+                    border: '1px solid rgba(0,0,0,0.06)',
+                    borderRadius: '20px',
+                    padding: '18px 20px',
+                    position: 'relative',
+                    boxShadow: '0 4px 12px rgba(0,0,0,0.02)',
+                  }}
+                >
+                  {/* Slot Header */}
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '12px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+                      <span style={{ fontSize: '1.2rem' }}>{icon}</span>
+                      <span
+                        style={{
+                          fontSize: '0.85rem',
+                          fontWeight: 800,
+                          color: accent,
+                          textTransform: 'uppercase',
+                          letterSpacing: '0.5px',
+                        }}
+                      >
+                        {label}
+                      </span>
                     </div>
+
+                    {/* Verified Place Badge */}
+                    {slot.is_verified && (
+                      <div
+                        style={{
+                          background: '#DCFCE7',
+                          color: '#15803D',
+                          padding: '3px 10px',
+                          borderRadius: '999px',
+                          fontSize: '0.72rem',
+                          fontWeight: 800,
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: '4px',
+                          border: '1px solid rgba(34, 197, 94, 0.3)',
+                        }}
+                        title="Verified against real-world POI database"
+                      >
+                        <span>✓</span> Verified Place
+                      </div>
+                    )}
                   </div>
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: '12px', margin: '8px 0' }}>
+
+                  {/* Activity Timelines & Text */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginBottom: '12px' }}>
                     {parseDescription(slot.description).map((part, i) => {
-                      const match = part.match(/^\s*(\d{2}:\d{2}(?:\s*[-—]\s*\d{2}:\d{2})?)(?:\s*[-—]\s*)?([\s\S]*)/);
+                      const match = part.match(/^\s*(\d{2}:\d{2}(?:\s*[-—]\s*\d{2}:\d{2})?)(?:\s*[-—]\s*)?([\s\S]*)/)
                       if (match) {
-                        const [, time, text] = match;
-                        const priceMatch = text.match(/([€$¥£]\d+(?:[.,]\d+)?)/);
-                        const price = priceMatch ? priceMatch[1] : null;
-                        const cleanedText = text
-                          .replace(/\([^)]*¥[^)]*\)/g, '')
-                          .replace(/\([^)]*\$[^)]*\)/g, '')
-                          .replace(/\([^)]*€[^)]*\)/g, '')
-                          .replace(/\(~[^)]*\)/g, ''); // Also catch just duration like (~2h) if needed
+                        const [, time, rawText] = match
+                        const { cleanText, price, duration } = extractPriceAndClean(rawText)
+                        const effectivePrice = price || slot.cost_estimate
+                        const effectiveDuration = duration || slot.duration_estimate
 
                         return (
-                          <div key={i} style={{ display: 'flex', gap: '12px', alignItems: 'start', background: 'rgba(255,255,255,0.7)', padding: '12px', borderRadius: '12px', border: '1px solid rgba(0,0,0,0.05)' }}>
-                            <div style={{ background: '#2B2D42', color: '#fff', padding: '4px 8px', borderRadius: '6px', fontWeight: 800, fontSize: '0.85rem', flexShrink: 0, marginTop: '2px' }}>
-                              {time}
+                          <div
+                            key={i}
+                            style={{
+                              display: 'flex',
+                              gap: '12px',
+                              alignItems: 'center',
+                              justifyContent: 'space-between',
+                              background: 'rgba(255, 255, 255, 0.85)',
+                              padding: '10px 14px',
+                              borderRadius: '12px',
+                              border: '1px solid rgba(0,0,0,0.05)',
+                              boxShadow: '0 2px 6px rgba(0,0,0,0.02)',
+                            }}
+                          >
+                            <div style={{ display: 'flex', gap: '10px', alignItems: 'flex-start', flex: 1, minWidth: 0 }}>
+                              <span
+                                style={{
+                                  background: '#1E293B',
+                                  color: '#FFFFFF',
+                                  padding: '2px 8px',
+                                  borderRadius: '6px',
+                                  fontSize: '0.78rem',
+                                  fontWeight: 800,
+                                  flexShrink: 0,
+                                  marginTop: '2px',
+                                }}
+                              >
+                                {time}
+                              </span>
+                              <span style={{ fontSize: '0.92rem', color: '#1E293B', lineHeight: 1.5, fontWeight: 500 }}>
+                                {cleanText}
+                              </span>
                             </div>
-                            <div style={{ fontFamily: 'var(--font-ui)', fontSize: '0.95rem', lineHeight: 1.5, color: 'var(--color-text)', fontWeight: 500, flex: 1 }}>
-                              {cleanedText}
+
+                            {/* Total Price & Duration Badges on the right */}
+                            <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexShrink: 0 }}>
+                              {effectiveDuration && (
+                                <span
+                                  style={{
+                                    background: '#F1F5F9',
+                                    color: '#16A34A',
+                                    padding: '3px 8px',
+                                    borderRadius: '8px',
+                                    fontSize: '0.75rem',
+                                    fontWeight: 700,
+                                  }}
+                                >
+                                  ⏱ {effectiveDuration}
+                                </span>
+                              )}
+                              {effectivePrice && (
+                                <span
+                                  style={{
+                                    background: '#FEF3C7',
+                                    color: '#B45309',
+                                    padding: '3px 10px',
+                                    borderRadius: '8px',
+                                    fontSize: '0.78rem',
+                                    fontWeight: 800,
+                                    boxShadow: '0 1px 3px rgba(0,0,0,0.05)',
+                                  }}
+                                >
+                                  💰 {effectivePrice}
+                                </span>
+                              )}
                             </div>
-                            {price && (
-                              <div style={{ background: '#E8F5E9', color: '#2E7D32', padding: '4px 10px', borderRadius: '6px', fontSize: '13px', fontWeight: 800, flexShrink: 0, display: 'flex', alignItems: 'center', gap: '4px' }}>
-                                <span>TOTAL</span>
-                                <span>{price}</span>
-                              </div>
-                            )}
                           </div>
                         )
                       }
+                      const { cleanText, price } = extractPriceAndClean(part)
                       return (
-                        <div key={i} style={{ fontFamily: 'var(--font-ui)', fontSize: '1rem', lineHeight: 1.6, color: 'var(--color-text)', fontWeight: 500 }}>
-                          {part}
+                        <div key={i} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.92rem', color: '#1E293B', lineHeight: 1.5, fontWeight: 500 }}>
+                          <span>{cleanText}</span>
+                          {price && (
+                            <span style={{ background: '#FEF3C7', color: '#B45309', padding: '2px 8px', borderRadius: '6px', fontSize: '0.78rem', fontWeight: 800 }}>
+                              💰 {price}
+                            </span>
+                          )}
                         </div>
                       )
                     })}
                   </div>
-                  
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: 'auto', paddingTop: '16px' }}>
+
+                  {/* Why Recommended Callout */}
+                  {slot.why_recommended && (
+                    <div
+                      style={{
+                        background: 'rgba(255, 255, 255, 0.85)',
+                        borderLeft: `3px solid ${accent}`,
+                        padding: '8px 12px',
+                        borderRadius: '8px',
+                        fontSize: '0.82rem',
+                        color: '#475569',
+                        fontStyle: 'italic',
+                        marginBottom: '12px',
+                      }}
+                    >
+                      💡 {slot.why_recommended}
+                    </div>
+                  )}
+
+                  {/* Tags & Metadata Badges */}
+                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
                     {slot.location && (
-                      <a href={mapsUrl(slot.location, destination)} target="_blank" rel="noopener noreferrer" className="tag" style={{ background: '#FFFFFF', padding: '6px 16px', fontSize: '13px' }}>
-                        <span style={{ color: 'var(--color-primary)' }}>📍</span> {slot.location}
+                      <a
+                        href={mapsUrl(slot.location, cityLabel)}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        style={{
+                          display: 'inline-flex',
+                          alignItems: 'center',
+                          gap: '5px',
+                          background: '#FFFFFF',
+                          border: '1px solid rgba(0,0,0,0.08)',
+                          padding: '4px 12px',
+                          borderRadius: '999px',
+                          fontSize: '0.8rem',
+                          fontWeight: 700,
+                          color: '#0F172A',
+                          textDecoration: 'none',
+                        }}
+                      >
+                        <span>📍</span> {slot.location}
                       </a>
                     )}
-                    {slot.duration_estimate && (
-                      <span className="tag" style={{ background: '#FFFFFF', padding: '6px 16px', fontSize: '13px' }}>
-                        <span style={{ color: '#4CAF50' }}>⏱</span> {slot.duration_estimate}
+
+                    {slot.reservation_needed && (
+                      <span
+                        style={{
+                          background: '#FEE2E2',
+                          color: '#991B1B',
+                          padding: '4px 10px',
+                          borderRadius: '999px',
+                          fontSize: '0.75rem',
+                          fontWeight: 700,
+                        }}
+                      >
+                        🎟️ Reservation Needed
                       </span>
                     )}
-                    {slot.cost_estimate && (
-                      <span className="tag" style={{ background: '#FFFFFF', padding: '6px 16px', fontSize: '13px' }}>
-                        <span style={{ color: '#FFD93D' }}>💰</span> {slot.cost_estimate}
+
+                    {slot.transport_suggestion && (
+                      <span
+                        style={{
+                          background: '#FFFFFF',
+                          border: '1px solid rgba(0,0,0,0.08)',
+                          padding: '4px 10px',
+                          borderRadius: '999px',
+                          fontSize: '0.75rem',
+                          color: '#64748B',
+                          fontWeight: 600,
+                        }}
+                      >
+                        🚇 {slot.transport_suggestion}
                       </span>
                     )}
                   </div>
                 </div>
               )
             })}
-          </div>
-        )}
 
-        {!isEditing && !isRegenerating && day.local_transport && (
-          <div style={{ marginTop: 'var(--space-8)', padding: 'var(--space-5)', background: '#F8F9FA', borderRadius: 'var(--radius-md)', border: '1px solid #E9ECEF' }}>
-            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-              <div style={{ fontFamily: 'var(--font-ui)', fontWeight: 700, fontSize: '0.875rem', color: 'var(--color-text)', letterSpacing: '2px', textTransform: 'uppercase' }}>
-                🚇 Local Transport
+            {/* Local Transport Details */}
+            {day.local_transport && (
+              <div
+                style={{
+                  background: 'var(--color-surface-2, #F8FAFC)',
+                  borderRadius: '16px',
+                  padding: '14px 18px',
+                  border: '1px solid var(--color-surface-3, #E2E8F0)',
+                }}
+              >
+                <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '4px' }}>
+                  <span style={{ fontSize: '1rem' }}>🚇</span>
+                  <span style={{ fontSize: '0.8rem', fontWeight: 800, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.5px' }}>
+                    Local Day Transit
+                  </span>
+                </div>
+                <div style={{ fontSize: '0.9rem', color: 'var(--color-text)', fontWeight: 500 }}>
+                  {day.local_transport}
+                </div>
               </div>
-              <div style={{ background: '#E8F5E9', color: '#2E7D32', padding: '2px 8px', borderRadius: '4px', fontSize: '10px', fontWeight: 800, letterSpacing: '1px' }}>
-                VERIFIED
-              </div>
-            </div>
-            <div style={{ fontFamily: 'var(--font-ui)', fontSize: '0.95rem', lineHeight: 1.5, color: 'var(--color-text-secondary)', fontWeight: 500 }}>
-              {day.local_transport}
-            </div>
-          </div>
-        )}
+            )}
 
-        {!isEditing && !isRegenerating && (day.meals?.breakfast || day.meals?.lunch || day.meals?.dinner) && (
-          <div style={{ marginTop: 'var(--space-8)', paddingTop: 'var(--space-6)', borderTop: '2px dashed rgba(0,0,0,0.05)' }}>
-            <div style={{ fontFamily: 'var(--font-ui)', fontWeight: 700, fontSize: '0.875rem', color: 'var(--color-text)', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: 'var(--space-4)' }}>
-              🍽️ Dining Recommendations
-            </div>
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 'var(--space-6)' }}>
-              {(['breakfast', 'lunch', 'dinner'] as const).map((meal) => {
-                const text = day.meals[meal]
-                if (!text) return null
-                return (
-                  <div key={meal}>
-                    <div style={{ fontFamily: 'var(--font-ui)', fontWeight: 700, fontSize: '0.75rem', color: 'var(--color-text-secondary)', textTransform: 'capitalize', marginBottom: '4px', letterSpacing: '1px', display: 'flex', alignItems: 'center', gap: '6px' }}>
-                      {meal}
-                      <span style={{ background: '#FFF3E0', color: '#E65100', padding: '2px 6px', borderRadius: '4px', fontSize: '9px', fontWeight: 800 }}>AI SUGGESTION</span>
-                    </div>
-                    {day.meals[`${meal}_venue` as keyof typeof day.meals] && (
-                      <div style={{ fontFamily: 'var(--font-ui)', fontWeight: 700, fontSize: '0.9rem', color: 'var(--color-brand)', marginBottom: '2px' }}>
-                        {day.meals[`${meal}_venue` as keyof typeof day.meals]}
+            {/* Dining Recommendations Section */}
+            {day.meals && (day.meals.breakfast || day.meals.lunch || day.meals.dinner) && (
+              <div style={{ marginTop: '8px', paddingTop: '16px', borderTop: '1px dashed var(--color-surface-3, #E2E8F0)' }}>
+                <h4 style={{ fontSize: '0.9rem', fontWeight: 800, textTransform: 'uppercase', letterSpacing: '1px', color: '#475569', marginBottom: '12px' }}>
+                  🍽️ Dining & Culinary Recommendations
+                </h4>
+
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
+                  {(['breakfast', 'lunch', 'dinner'] as const).map((meal) => {
+                    const rawMealDesc = day.meals[meal]
+                    const venueKey = `${meal}_venue` as keyof typeof day.meals
+                    const venueName = day.meals[venueKey] as string | undefined
+                    const verifiedKey = `${meal}_verified` as keyof typeof day.meals
+                    const isVerified = day.meals[verifiedKey]
+
+                    if (!rawMealDesc && !venueName) return null
+
+                    const { cleanText: mealDesc, price: mealPrice } = extractPriceAndClean(rawMealDesc || '')
+                    
+                    const mealClayThemes = {
+                      breakfast: {
+                        bg: 'linear-gradient(145deg, #FFFDF7 0%, #FEF3C7 100%)',
+                        border: '1px solid rgba(245, 158, 11, 0.28)',
+                        shadow: '0 8px 20px rgba(217, 119, 6, 0.08), inset 0 2px 0 rgba(255, 255, 255, 0.9), inset 0 -2px 1px rgba(245, 158, 11, 0.12)',
+                        tagColor: '#B45309',
+                        venueColor: '#92400E',
+                        icon: '🥐',
+                      },
+                      lunch: {
+                        bg: 'linear-gradient(145deg, #F0FDF9 0%, #D1FAE5 100%)',
+                        border: '1px solid rgba(16, 185, 129, 0.28)',
+                        shadow: '0 8px 20px rgba(16, 185, 129, 0.08), inset 0 2px 0 rgba(255, 255, 255, 0.9), inset 0 -2px 1px rgba(16, 185, 129, 0.12)',
+                        tagColor: '#047857',
+                        venueColor: '#065F46',
+                        icon: '🍱',
+                      },
+                      dinner: {
+                        bg: 'linear-gradient(145deg, #FDF2F8 0%, #FCE7F3 100%)',
+                        border: '1px solid rgba(236, 72, 153, 0.28)',
+                        shadow: '0 8px 20px rgba(219, 39, 119, 0.08), inset 0 2px 0 rgba(255, 255, 255, 0.9), inset 0 -2px 1px rgba(236, 72, 153, 0.12)',
+                        tagColor: '#BE185D',
+                        venueColor: '#9D174D',
+                        icon: '🍷',
+                      },
+                    }
+
+                    const theme = mealClayThemes[meal]
+
+                    return (
+                      <div
+                        key={meal}
+                        style={{
+                          background: theme.bg,
+                          borderRadius: '20px',
+                          padding: '16px',
+                          border: theme.border,
+                          boxShadow: theme.shadow,
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '8px',
+                          transition: 'transform 0.2s ease, box-shadow 0.2s ease',
+                        }}
+                      >
+                        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                          <span style={{ fontSize: '0.78rem', fontWeight: 900, textTransform: 'uppercase', color: theme.tagColor, display: 'flex', alignItems: 'center', gap: '6px', letterSpacing: '0.5px' }}>
+                            <span style={{ fontSize: '1.1rem' }}>{theme.icon}</span> {meal}
+                          </span>
+
+                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                            {mealPrice && (
+                              <span style={{ background: '#FFFFFF', color: '#B45309', fontSize: '0.72rem', fontWeight: 800, padding: '2px 8px', borderRadius: '8px', boxShadow: '0 1px 3px rgba(0,0,0,0.06)' }}>
+                                💰 {mealPrice}
+                              </span>
+                            )}
+                            {isVerified && (
+                              <span style={{ background: '#DCFCE7', color: '#15803D', fontSize: '0.65rem', fontWeight: 800, padding: '2px 6px', borderRadius: '6px', border: '1px solid rgba(34, 197, 94, 0.3)' }}>
+                                VERIFIED
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        {venueName && (
+                          <div style={{ fontWeight: 800, fontSize: '0.94rem', color: theme.venueColor, marginTop: '2px' }}>
+                            {venueName}
+                          </div>
+                        )}
+
+                        {mealDesc && (
+                          <div style={{ fontSize: '0.84rem', color: '#334155', lineHeight: 1.45, fontWeight: 500 }}>
+                            {mealDesc}
+                          </div>
+                        )}
+
+                        {venueName && (
+                          <a
+                            href={mapsUrl(venueName, cityLabel)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{
+                              marginTop: 'auto',
+                              paddingTop: '8px',
+                              fontSize: '0.74rem',
+                              fontWeight: 800,
+                              color: theme.tagColor,
+                              textDecoration: 'none',
+                              display: 'inline-flex',
+                              alignItems: 'center',
+                              gap: '4px',
+                            }}
+                          >
+                            <span>🗺️</span> Find on Maps
+                          </a>
+                        )}
                       </div>
-                    )}
-                    <div style={{ fontFamily: 'var(--font-ui)', fontSize: '0.95rem', lineHeight: 1.5, color: 'var(--color-text)', fontWeight: 500 }}>
-                      {text}
-                    </div>
-                  </div>
-                )
-              })}
-            </div>
+                    )
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
       </div>
 
-      {/* Right Column: Map */}
+      {/* ── RIGHT COLUMN: WEATHER & MAP WIDGET ─────────────────────────────── */}
       {!isEditing && !isRegenerating && (
-        <div style={{ position: 'sticky', top: '24px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 'var(--space-8)' }}>
-               <ClayWeather
-                 weather={getMockWeatherData(
-                   (day.morning?.description || '') + (day.afternoon?.description || '') + (day.evening?.description || ''),
-                   day.day_number
-                 )}
-                 cityName={day.city || destination?.split(',')[0].trim() || ''}
-                 dateStr={(() => {
-                   let s = `Day ${day.day_number}`
-                   if (itineraryStartDate) {
-                     const d = new Date(itineraryStartDate)
-                     d.setDate(d.getDate() + day.day_number - 1)
-                     if (!isNaN(d.getTime())) s = d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' }).replace(',', ' ·')
-                   }
-                   return s
-                 })()}
-               />
-           <div style={{ 
-             position: 'relative', width: '100%', height: '500px', 
-             background: '#e0e5ec', 
-             boxShadow: '9px 9px 16px rgb(163,177,198,0.6), -9px -9px 16px rgba(255,255,255, 0.5)',
-             border: '1px solid rgba(255,255,255,0.2)',
-             borderRadius: '24px', 
-             overflow: 'hidden' 
-           }}>
-            {(() => {
-              const markers: {label: string, query: string, lat?: number, lon?: number}[] = []
-              
-              const processSlot = (slotObj: any, prefix: string) => {
-                if (!slotObj) return;
-                if (slotObj.location) {
-                   markers.push({ label: `${prefix}: ${slotObj.location}`, query: slotObj.location, lat: slotObj.lat, lon: slotObj.lon })
-                } else if (slotObj.description) {
-                   const locs = extractLocations(slotObj.description);
-                   locs.forEach((loc) => markers.push({ label: `${prefix}: ${loc}`, query: loc }))
+        <div style={{ position: 'sticky', top: '24px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: '16px' }}>
+          {/* Pink 3D Clay Date Pill (Only exact date, no Day prefix) */}
+          <div
+            className="no-print"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '8px',
+              padding: '11px 20px',
+              borderRadius: '999px',
+              background: 'linear-gradient(135deg, #F472B6 0%, #EC4899 50%, #DB2777 100%)',
+              boxShadow: '0 8px 24px rgba(236, 72, 153, 0.35), inset 0 2px 1px rgba(255, 255, 255, 0.6), inset 0 -2px 2px rgba(157, 23, 77, 0.3)',
+              color: '#FFFFFF',
+              fontWeight: 800,
+              fontSize: '0.92rem',
+              letterSpacing: '0.3px',
+              border: '1px solid rgba(255, 255, 255, 0.4)',
+              textShadow: '0 1px 2px rgba(157, 23, 77, 0.35)',
+            }}
+          >
+            <span style={{ fontSize: '1.05rem' }}>📅</span>
+            <span>
+              {(() => {
+                if (itineraryStartDate) {
+                  const d = new Date(itineraryStartDate)
+                  d.setDate(d.getDate() + day.day_number - 1)
+                  if (!isNaN(d.getTime())) {
+                    return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+                  }
+                }
+                const fallbackDate = new Date()
+                fallbackDate.setDate(fallbackDate.getDate() + day.day_number - 1)
+                return fallbackDate.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+              })()}
+            </span>
+          </div>
+
+          <ClayWeather
+            weather={getMockWeatherData(
+              (day.morning?.description || '') + (day.afternoon?.description || '') + (day.evening?.description || ''),
+              day.day_number,
+              cityLabel || destination,
+              itineraryStartDate,
+            )}
+            cityName={cityLabel}
+            dateStr={(() => {
+              if (itineraryStartDate) {
+                const d = new Date(itineraryStartDate)
+                d.setDate(d.getDate() + day.day_number - 1)
+                if (!isNaN(d.getTime())) {
+                  return d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
                 }
               }
-              
+              const d = new Date()
+              d.setDate(d.getDate() + day.day_number - 1)
+              return d.toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric' })
+            })()}
+          />
+
+          <div
+            style={{
+              position: 'relative',
+              width: '100%',
+              height: '480px',
+              borderRadius: '24px',
+              overflow: 'hidden',
+              boxShadow: '0 12px 36px rgba(0,0,0,0.06)',
+              border: '1px solid var(--color-surface-3, #E2E8F0)',
+            }}
+          >
+            {(() => {
+              const markers: { label: string; query: string; lat?: number; lon?: number }[] = []
+
+              const processSlot = (slotObj: any, prefix: string) => {
+                if (!slotObj) return
+                if (slotObj.location) {
+                  markers.push({
+                    label: `${prefix}: ${slotObj.location}`,
+                    query: slotObj.location,
+                    lat: slotObj.lat,
+                    lon: slotObj.lon,
+                  })
+                } else if (slotObj.description) {
+                  const locs = extractLocations(slotObj.description)
+                  locs.forEach((loc) => markers.push({ label: `${prefix}: ${loc}`, query: loc }))
+                }
+              }
+
               processSlot(day.morning, 'Morning')
               processSlot(day.afternoon, 'Afternoon')
               processSlot(day.evening, 'Evening')
 
               if (markers.length > 0) {
-                return <MapWidget destination={day.city || destination?.split(',')[0].trim() || ''} daily_routes={[{ day: day.day_number, markers }]} />
+                return (
+                  <MapWidget
+                    destination={cityLabel}
+                    daily_routes={[{ day: day.day_number, markers }]}
+                  />
+                )
               } else {
-                return <MapWidget destination={day.city || destination?.split(',')[0].trim() || ''} />
+                return <MapWidget destination={cityLabel} />
               }
             })()}
-           </div>
+          </div>
         </div>
       )}
-
     </div>
   )
 }
