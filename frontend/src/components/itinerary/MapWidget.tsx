@@ -281,7 +281,7 @@ export function MapWidget({ destination, markers = [], daily_routes = [], travel
     return () => {
       active = false
     }
-  }, [destination])
+  }, [destination, daily_routes, markers, travel_legs])
 
   const colors = ['#F59E0B', '#3B82F6', '#8B5CF6'] // Morning (Amber), Afternoon (Blue), Evening (Purple)
 

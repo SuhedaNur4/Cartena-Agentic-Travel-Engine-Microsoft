@@ -53,7 +53,9 @@ class CachedPOIProvider(IPOIDiscovery):
                     
                 data_json, fetched_at_str = row
                 fetched_at = datetime.fromisoformat(fetched_at_str)
-                now = datetime.now(fetched_at.tzinfo) if fetched_at.tzinfo else datetime.now(timezone.utc)
+                if fetched_at.tzinfo is None:
+                    fetched_at = fetched_at.replace(tzinfo=timezone.utc)
+                now = datetime.now(timezone.utc)
                 
                 # Check TTL
                 if now - fetched_at > timedelta(days=self.ttl_days):
@@ -104,16 +106,14 @@ class CachedPOIProvider(IPOIDiscovery):
         
         try:
             results = await self.inner.search(query)
-            # Save results (including empty) to prevent redundant network timeouts
-            self._save(cache_key, results or [], query.location.name)
-            return results
+            if results:
+                self._save(cache_key, results, query.location.name)
+            return results or []
         except httpx.HTTPStatusError as e:
             if e.response.status_code in (429, 503, 504):
                 logger.warning(f"Overpass rate-limited ({e.response.status_code}). Returning empty — no hallucination fallback.")
-                self._save(cache_key, [], query.location.name)
                 return []
             raise
         except Exception as e:
             logger.error(f"Provider search failed: {e}")
-            self._save(cache_key, [], query.location.name)
             return []

@@ -91,12 +91,13 @@ export function ClayWeather({
         const live = await getCityWeather(cityName, lat, lon, startDate, 1)
         if (active && live && live.days && live.days.length > 0) {
           const day = live.days[0]
+          const cleanDesc = day.desc && day.desc !== 'Unknown' ? day.desc : day.condition === 'rain' ? 'Rain Showers' : day.condition === 'sunny' ? 'Sunny & Clear' : 'Partly Cloudy'
           setWeather({
             condition: day.condition,
             temp: day.temp,
             wind: day.wind,
             precip: day.precip,
-            desc: day.desc,
+            desc: cleanDesc,
           })
           setIsLive(true)
         }

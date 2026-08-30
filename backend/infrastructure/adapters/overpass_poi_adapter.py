@@ -101,15 +101,15 @@ class OverpassPOIAdapter(IPOIDiscovery):
 
     ENDPOINTS = [
         "https://overpass-api.de/api/interpreter",
-        "https://lz4.overpass-api.de/api/interpreter",
         "https://overpass.kumi.systems/api/interpreter",
+        "https://lz4.overpass-api.de/api/interpreter",
         "https://overpass.private.coffee/api/interpreter",
     ]
 
     # Cache dead/failed endpoints for 60 seconds to avoid repeating slow timeouts
     _dead_endpoints: dict[str, float] = {}
 
-    def __init__(self, endpoint: str | None = None, timeout: float = 3.5):
+    def __init__(self, endpoint: str | None = None, timeout: float = 8.0):
         self.endpoints = [endpoint] if endpoint else self.ENDPOINTS
         self.endpoint = self.endpoints[0]
         self._client = httpx.AsyncClient(
@@ -117,7 +117,7 @@ class OverpassPOIAdapter(IPOIDiscovery):
             timeout=timeout
         )
 
-    def _build_query(self, lat: float, lon: float, categories: list[str], radius_meters: int = 5000) -> str:
+    def _build_query(self, lat: float, lon: float, categories: list[str], radius_meters: int = 4000) -> str:
         """
         Builds an Overpass QL query to search for categories within a radius.
         """
@@ -140,11 +140,11 @@ class OverpassPOIAdapter(IPOIDiscovery):
         statements_str = "\n".join(statements)
         
         return f"""
-        [out:json][timeout:5];
+        [out:json][timeout:10];
         (
         {statements_str}
         );
-        out body 30;
+        out body 35;
         """
 
     async def search(self, query: POISearchQuery) -> list[DiscoveredPOI]:

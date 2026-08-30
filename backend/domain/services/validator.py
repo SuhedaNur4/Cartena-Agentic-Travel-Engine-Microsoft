@@ -733,10 +733,15 @@ class ItineraryValidator:
         # ── 8b. POI Concrete Venue Validation & Sanitization (POI Soft) ───────
         poi_validation_passed = True
         poi_registry = constraints.get("poi_registry")
+        used_pois_across_trip: set[str] = set()
 
         for day in itinerary.days:
-            # 1. Activities verification and sanitization
-            for act in [day.morning, day.afternoon, day.evening]:
+            # 1. Activities verification and candidate grounding
+            day_acts = [day.morning, day.afternoon, day.evening]
+            available_day_pois = poi_registry.filter_activities(day.day_number) if poi_registry else []
+            available_global_pois = poi_registry.all() if poi_registry else []
+
+            for act in day_acts:
                 name = ""
                 if act.location:
                     name = act.location.strip()
@@ -746,6 +751,10 @@ class ItineraryValidator:
                         name = re.split(r'[\(~]', parts[1])[0].strip()
                     else:
                         name = re.split(r'[\(~]', parts[0])[0].strip()
+                
+                # Strip markdown bold/italics, quotes, leading verbs
+                name = re.sub(r'[\*\_\"\'\`]', '', name).strip()
+                name = re.sub(r'^(?:Visit|Explore|Discover|Tour|Walk through|Stroll along|Head to|Spend morning at|Spend afternoon at|Spend evening at|Check out)\s+', '', name, flags=re.IGNORECASE).strip()
                 
                 act.is_verified = False
                 act.lat = None
@@ -766,6 +775,7 @@ class ItineraryValidator:
                     act.lat = matched_poi.latitude
                     act.lon = matched_poi.longitude
                     act.location = matched_poi.name
+                    used_pois_across_trip.add(matched_poi.name.lower())
                 else:
                     lower_name = name.lower()
                     generic_keywords = [
@@ -774,14 +784,35 @@ class ItineraryValidator:
                         "tour", "morning", "afternoon", "evening", "promenade"
                     ]
                     is_generic = any(kw in lower_name for kw in generic_keywords)
-                    act.location = ""
-                    if not is_generic:
+                    
+                    # If not generic and not matched, attempt replacement with verified candidate
+                    replacement = None
+                    if poi_registry and not is_generic:
+                        for cand in (available_day_pois + available_global_pois):
+                            if getattr(cand, "sub_category", "") == "activity" and cand.name.lower() not in used_pois_across_trip:
+                                replacement = cand
+                                break
+
+                    if replacement:
+                        act.is_verified = True
+                        act.lat = replacement.latitude
+                        act.lon = replacement.longitude
+                        act.location = replacement.name
+                        used_pois_across_trip.add(replacement.name.lower())
                         poi_soft.append(
-                            f"[UNVERIFIED_VENUE Day {day.day_number}] Venue '{name}' not in registry — converted to generic activity."
+                            f"[UNVERIFIED_VENUE Day {day.day_number}] Hallucinated venue '{name}' replaced with verified POI '{replacement.name}'."
                         )
+                    else:
+                        act.location = ""
+                        if not is_generic:
+                            poi_soft.append(
+                                f"[UNVERIFIED_VENUE Day {day.day_number}] Venue '{name}' not in registry — converted to generic activity."
+                            )
 
             # 2. Dining verification and sanitization
             if poi_registry:
+                available_dining = poi_registry.filter_dining(day.day_number) or [p for p in poi_registry.all() if getattr(p, "sub_category", "") == "dining"]
+                dining_idx = 0
                 for meal_attr, default_generic in [
                     ("breakfast", "Local café"),
                     ("lunch", "Traditional restaurant"),
@@ -792,9 +823,22 @@ class ItineraryValidator:
                         continue
                     
                     v_raw = meal_val.split('-')[0].split('—')[0].split('(')[0].strip()
+                    v_raw = re.sub(r'[\*\_\"\'\`]', '', v_raw).strip()
+                    v_raw = re.sub(r'^(?:Have breakfast at|Have lunch at|Have dinner at|Dine at|Eat at|Breakfast at|Lunch at|Dinner at|Grab a bite at)\s+', '', v_raw, flags=re.IGNORECASE).strip()
                     v_norm = _normalize_venue_name(v_raw)
                     
                     if v_raw.lower() in {"local cafe", "local café", "local restaurant", "traditional restaurant", "traditional local breakfast", "seaside restaurant", "traditional tavern"}:
+                        # Attempt to replace generic placeholder with authentic verified dining entity if available
+                        if dining_idx < len(available_dining):
+                            cand_din = available_dining[dining_idx]
+                            dining_idx += 1
+                            setattr(day.meals, f"{meal_attr}_venue", cand_din.name)
+                            setattr(day.meals, f"{meal_attr}_lat", cand_din.latitude)
+                            setattr(day.meals, f"{meal_attr}_lon", cand_din.longitude)
+                            parts = re.split(r'[-—]', meal_val, maxsplit=1)
+                            notes = parts[1].strip() if len(parts) > 1 else ""
+                            enhanced = f"{cand_din.name} — {notes}" if notes else cand_din.name
+                            setattr(day.meals, meal_attr, enhanced)
                         continue
                         
                     matched_dining = poi_registry.lookup_by_name(v_raw) or (poi_registry.lookup_by_name(v_norm) if v_norm else None)
@@ -803,13 +847,28 @@ class ItineraryValidator:
                         setattr(day.meals, f"{meal_attr}_lat", matched_dining.latitude)
                         setattr(day.meals, f"{meal_attr}_lon", matched_dining.longitude)
                     else:
-                        setattr(day.meals, f"{meal_attr}_venue", "")
-                        setattr(day.meals, f"{meal_attr}_lat", None)
-                        setattr(day.meals, f"{meal_attr}_lon", None)
-                        parts = re.split(r'[-—]', meal_val, maxsplit=1)
-                        notes = parts[1].strip() if len(parts) > 1 else ""
-                        sanitized = f"{default_generic} — {notes}" if notes else default_generic
-                        setattr(day.meals, meal_attr, sanitized)
+                        # Try replacement from available dining pool
+                        if dining_idx < len(available_dining):
+                            cand_din = available_dining[dining_idx]
+                            dining_idx += 1
+                            setattr(day.meals, f"{meal_attr}_venue", cand_din.name)
+                            setattr(day.meals, f"{meal_attr}_lat", cand_din.latitude)
+                            setattr(day.meals, f"{meal_attr}_lon", cand_din.longitude)
+                            parts = re.split(r'[-—]', meal_val, maxsplit=1)
+                            notes = parts[1].strip() if len(parts) > 1 else ""
+                            enhanced = f"{cand_din.name} — {notes}" if notes else cand_din.name
+                            setattr(day.meals, meal_attr, enhanced)
+                            poi_soft.append(
+                                f"Day {day.day_number}: Unverified dining '{v_raw}' grounded to '{cand_din.name}'."
+                            )
+                        else:
+                            setattr(day.meals, f"{meal_attr}_venue", "")
+                            setattr(day.meals, f"{meal_attr}_lat", None)
+                            setattr(day.meals, f"{meal_attr}_lon", None)
+                            parts = re.split(r'[-—]', meal_val, maxsplit=1)
+                            notes = parts[1].strip() if len(parts) > 1 else ""
+                            sanitized = f"{default_generic} — {notes}" if notes else default_generic
+                            setattr(day.meals, meal_attr, sanitized)
                         
         if poi_validation_passed:
             passed_hard_checks += 1

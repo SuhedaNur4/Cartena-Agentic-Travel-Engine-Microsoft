@@ -24,7 +24,7 @@ class WeatherDayContext:
 
     @property
     def weather_description(self) -> str:
-        # WMO Weather interpretation codes
+        # WMO Weather interpretation codes (WW)
         codes = {
             0: "Clear sky",
             1: "Mainly clear",
@@ -35,15 +35,34 @@ class WeatherDayContext:
             51: "Light drizzle",
             53: "Moderate drizzle",
             55: "Dense drizzle",
+            56: "Light freezing drizzle",
+            57: "Dense freezing drizzle",
             61: "Slight rain",
             63: "Moderate rain",
             65: "Heavy rain",
+            66: "Light freezing rain",
+            67: "Heavy freezing rain",
             71: "Slight snow fall",
             73: "Moderate snow fall",
             75: "Heavy snow fall",
+            77: "Snow grains",
+            80: "Slight rain showers",
+            81: "Moderate rain showers",
+            82: "Violent rain showers",
+            85: "Slight snow showers",
+            86: "Heavy snow showers",
             95: "Thunderstorm",
+            96: "Thunderstorm with slight hail",
+            99: "Thunderstorm with heavy hail",
         }
-        return codes.get(self.weather_code, "Unknown")
+        if self.weather_code in codes:
+            return codes[self.weather_code]
+        # Resilient fallback based on precipitation
+        if self.precipitation_mm > 5.0:
+            return "Rain showers"
+        if self.precipitation_mm > 0.0:
+            return "Light rain"
+        return "Partly cloudy"
 
     @property
     def recommendation(self) -> str:
