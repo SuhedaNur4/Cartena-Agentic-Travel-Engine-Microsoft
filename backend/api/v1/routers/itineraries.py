@@ -162,7 +162,7 @@ def _to_dto(itinerary: Itinerary) -> ItineraryResponseDTO:
     summary="List saved itineraries",
 )
 async def list_itineraries(
-    limit: int = Query(default=50, ge=1, le=200),
+    limit: int = Query(default=100, ge=1, le=200),
     use_case: ListItinerariesUseCase = Depends(get_list_use_case),
 ) -> list[ItinerarySummaryDTO]:
     summaries = await use_case.execute(limit=limit)

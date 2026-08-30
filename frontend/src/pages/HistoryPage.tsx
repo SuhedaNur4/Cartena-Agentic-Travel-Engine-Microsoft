@@ -44,7 +44,7 @@ export function HistoryPage() {
             <p style={{ marginTop: 'var(--space-1)', fontSize: 'var(--text-lg)', color: 'var(--color-text-secondary)', fontWeight: 600 }}>
               {historyLoading
                 ? 'Loading history…'
-                : `${history.length} trip${history.length !== 1 ? 's' : ''} saved`}
+                : `${history.length} trip${history.length !== 1 ? 's' : ''} saved · Showing up to 100 saved trips`}
             </p>
           </div>
             <button
