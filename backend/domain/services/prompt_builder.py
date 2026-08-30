@@ -187,7 +187,7 @@ def build(
         )
 
 
-    interests_str = ", ".join(i.value for i in request.interests)
+    interests_str = ", ".join(i.value if hasattr(i, "value") else str(i) for i in request.interests)
 
     # Handle Partial / Targeted Regeneration Mode
     if target_days:
