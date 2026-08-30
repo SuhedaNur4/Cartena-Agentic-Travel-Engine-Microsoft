@@ -50,7 +50,7 @@ class TestJSONParsing:
 
     def test_day_fields_populated(self, trip_request):
         raw = make_json_response(1)
-        itinerary = parse(raw, trip_request, "phi-4-mini")
+        itinerary = parse(raw, trip_request, "phi-4-mini", expected_days=1)
         day = itinerary.days[0]
         assert day.morning.description == "Visit the Louvre"
         assert day.morning.location == "Louvre Museum"
@@ -60,7 +60,7 @@ class TestJSONParsing:
 
     def test_json_wrapped_in_markdown_fence(self, trip_request):
         raw = f"```json\n{make_json_response(2)}\n```"
-        itinerary = parse(raw, trip_request, "phi-4-mini")
+        itinerary = parse(raw, trip_request, "phi-4-mini", expected_days=2)
         assert len(itinerary.days) == 2
 
     def test_invalid_budget_normalized_to_medium(self, trip_request):
@@ -68,7 +68,7 @@ class TestJSONParsing:
                           "afternoon": {"description": "", "location": ""}, "evening": {"description": "", "location": ""},
                           "meals": {"breakfast": "", "lunch": "", "dinner": ""},
                           "budget_estimate": "unknown_value", "tips": []}]}
-        itinerary = parse(json.dumps(data), trip_request, "phi-4-mini")
+        itinerary = parse(json.dumps(data), trip_request, "phi-4-mini", expected_days=1)
         assert itinerary.days[0].budget_estimate == BudgetLevel.MEDIUM
 
     def test_trip_request_preserved(self, trip_request):
@@ -106,13 +106,12 @@ Evening: Seine River cruise.
 # ── Strategy 3: Fallback ────────────────────────────────────────────────────────
 
 class TestLastResortFallback:
-    def test_completely_unparseable_returns_single_day(self, trip_request):
+    def test_completely_unparseable_raises_value_error(self, trip_request):
         raw = "This is just some random text with no structure at all."
-        itinerary = parse(raw, trip_request, "phi-4-mini")
-        assert len(itinerary.days) == 1
-        assert "Parsing encountered issues" in itinerary.days[0].tips[0]
+        with pytest.raises(ValueError, match="Failed to parse"):
+            parse(raw, trip_request, "phi-4-mini")
 
-    def test_raw_response_preserved(self, trip_request):
-        raw = "Some raw response text."
+    def test_raw_response_preserved_on_success(self, trip_request):
+        raw = f"```json\n{make_json_response(3)}\n```"
         itinerary = parse(raw, trip_request, "phi-4-mini")
         assert itinerary.raw_response == raw
