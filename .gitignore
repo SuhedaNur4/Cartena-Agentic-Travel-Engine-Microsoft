@@ -1,48 +1,79 @@
-# ── Secrets ───────────────────────────────────────────────────────────────────
+# ── Secrets & Environment Variables ──────────────────────────────────────────
 .env
+.env.*
+!.env.example
+*.pem
+*.key
+*.cert
+*.crt
+*.pfx
 
-# ── Python ────────────────────────────────────────────────────────────────────
-.venv/
-venv/
-__pycache__/
-*.py[cod]
-.pytest_cache/
-
-# ── Node ──────────────────────────────────────────────────────────────────────
-node_modules/
-frontend/dist/
-
-# ── Generated data ────────────────────────────────────────────────────────────
-# Ignore all runtime databases, traces, and chroma indexes
+# ── Databases & Local Storage ────────────────────────────────────────────────
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-*
+*.sqlite3-*
+test_place_resolution.sqlite
 data/
+backend/data/
 .checkpoints/
 .traces/
+storage/
+uploads/
 
-# ── OS ────────────────────────────────────────────────────────────────────────
+# ── Python & Virtual Environments ────────────────────────────────────────────
+.venv/
+venv/
+env/
+ENV/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+.tox/
+.nox/
+
+# ── Frontend & Node Dependencies ─────────────────────────────────────────────
+node_modules/
+frontend/node_modules/
+frontend/dist/
+frontend/test-results/
+.npm
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# ── OS & IDE Metadata ────────────────────────────────────────────────────────
 .DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+*.swo
 
-# ── Docs, Eval & Temp ─────────────────────────────────────────────────────────
-# Ignore all docs except the images folder (which contains README graphics)
-docs/*
-!docs/images/
-
-# Ignore evaluation and temporary markdown folders
+# ── Docs, Eval & Temp Notes ──────────────────────────────────────────────────
+docs/*.md
 md docs/
 reports/
 eval/
-
 cartena_development_diary.md
-
 cartena_product_notes.md
 test_generate.py
+scratch_test.py
 
-# ── Scratch Scripts & Logs ────────────────────────────────────────────────────
+# ── Scratch Scripts & Logs ───────────────────────────────────────────────────
+scratch/
 *.txt
 cleanup*.py
 debug_*.py
 fix_*.py
 run_*.py
 ignore_append.py
-*.sqlite
 *.log
 logs/
