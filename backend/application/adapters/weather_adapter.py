@@ -107,6 +107,34 @@ class WeatherAdapter(IOnlineAdapter):
             return [weather_text]
         return []
 
+    async def get_weather_day(
+        self, lat: float, lon: float, target_date: date, day_offset: int = 0
+    ) -> WeatherDayContext | None:
+        """
+        Fetches structured weather data for a single day and location.
+        Uses forecast if within 16 days horizon, otherwise historical archive.
+        """
+        today = datetime.now(timezone.utc).date()
+        days_ahead = (target_date - today).days
+        try:
+            if 0 <= days_ahead <= 15:
+                res = await self._fetch_forecast(lat, lon, target_date, day_offset)
+                if res:
+                    return res
+            # Otherwise try historical archive or current forecast fallback
+            hist = await self._fetch_historical(lat, lon, target_date, day_offset)
+            if hist:
+                return hist
+            # Fallback to current day forecast if historical was unavailable
+            return await self._fetch_forecast(lat, lon, today, day_offset)
+        except Exception as e:
+            logger.warning(f"Weather fetch failed for ({lat}, {lon}) on {target_date}: {e}")
+            try:
+                # Ultimate fallback: fetch today's forecast
+                return await self._fetch_forecast(lat, lon, today, day_offset)
+            except Exception:
+                return None
+
     async def get_weather_context(
         self, lat: float, lon: float, start_date: date, duration_days: int
     ) -> str:
@@ -115,25 +143,11 @@ class WeatherAdapter(IOnlineAdapter):
         otherwise falls back to historical data from previous years.
         """
         contexts = []
-        today = datetime.now(timezone.utc).date()
-
         for i in range(duration_days):
             target_date = start_date + timedelta(days=i)
-            days_ahead = (target_date - today).days
-
-            try:
-                # Open-Meteo allows forecast up to 16 days
-                if 0 <= days_ahead <= 15:
-                    ctx = await self._fetch_forecast(lat, lon, target_date, i)
-                else:
-                    ctx = await self._fetch_historical(lat, lon, target_date, i)
-
-                if ctx:
-                    contexts.append(ctx.to_prompt_string())
-            except Exception as e:
-                logger.warning(
-                    f"Weather fetch failed for day {i+1} ({target_date}): {e}"
-                )
+            ctx = await self.get_weather_day(lat, lon, target_date, i)
+            if ctx:
+                contexts.append(ctx.to_prompt_string())
 
         if not contexts:
             return ""
@@ -166,8 +180,19 @@ class WeatherAdapter(IOnlineAdapter):
     async def _fetch_historical(
         self, lat: float, lon: float, target_date: date, day_offset: int
     ) -> WeatherDayContext | None:
-        # Fallback to exactly 1 year ago
-        historical_date = target_date.replace(year=target_date.year - 1)
+        today = datetime.now(timezone.utc).date()
+        safe_year = target_date.year - 1
+        if safe_year >= today.year:
+            safe_year = today.year - 1
+        try:
+            historical_date = target_date.replace(year=safe_year)
+        except ValueError:
+            historical_date = date(safe_year, target_date.month, 28)
+
+        # Archive only contains dates up to yesterday
+        if historical_date >= today:
+            historical_date = historical_date.replace(year=historical_date.year - 1)
+
         url = f"https://archive-api.open-meteo.com/v1/archive?latitude={lat}&longitude={lon}&start_date={historical_date}&end_date={historical_date}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,weathercode&timezone=auto"
         res = await self._client.get(url)
         res.raise_for_status()
