@@ -26,6 +26,7 @@ from backend.api.v1.routers import (
     world,
     travel_memory,
     metrics,
+    weather,
 )
 from backend.core.config import settings
 from backend.core.container import build as build_container
@@ -161,6 +162,7 @@ def create_app() -> FastAPI:
     app.include_router(travel_memory.router, prefix=prefix, tags=["TravelMemory"])
     app.include_router(world.router, prefix=prefix + "/world", tags=["World"])
     app.include_router(metrics.router, prefix=prefix, tags=["Observability"])
+    app.include_router(weather.router, prefix=prefix, tags=["Weather"])
 
     return app
 

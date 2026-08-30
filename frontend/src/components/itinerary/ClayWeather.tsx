@@ -1,4 +1,7 @@
-interface WeatherData {
+import { useState, useEffect } from 'react'
+import { getCityWeather } from '../../services/api'
+
+export interface WeatherData {
   condition: 'sunny' | 'rain' | 'storm' | 'cloudy' | 'snow' | 'partly_cloudy'
   temp: number
   wind: number
@@ -7,9 +10,14 @@ interface WeatherData {
 }
 
 interface ClayWeatherProps {
-  weather: WeatherData
-  cityName: string
+  cityName?: string
   dateStr: string
+  lat?: number
+  lon?: number
+  startDate?: string
+  dayNumber?: number
+  fallbackContext?: string
+  initialWeather?: WeatherData
 }
 
 const CONDITION_IMAGES: Record<string, string> = {
@@ -18,7 +26,7 @@ const CONDITION_IMAGES: Record<string, string> = {
   cloudy: '/clay_sun.jpg',
   rain: '/clay_rain.jpg',
   storm: '/clay_storm.jpg',
-  snow: '/clay_rain.jpg'
+  snow: '/clay_rain.jpg',
 }
 
 const CONDITION_BG: Record<string, string> = {
@@ -40,6 +48,7 @@ const CW_STYLES = `
     display: flex; flex-direction: column; gap: 12px;
     position: relative; overflow: hidden;
     box-shadow: 8px 8px 20px rgba(0,0,0,0.10), -4px -4px 12px rgba(255,255,255,0.6), inset 0 1px 0 rgba(255,255,255,0.55);
+    transition: all 0.3s ease;
   }
   .cw-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
   .cw-city { font-family: var(--font-ui); font-size: 0.72rem; font-weight: 900; letter-spacing: 1.8px; text-transform: uppercase; opacity: 0.7; }
@@ -52,11 +61,56 @@ const CW_STYLES = `
   .cw-desc { font-family: var(--font-ui); font-size: 0.88rem; font-weight: 700; margin-bottom: 4px; }
   .cw-stats { display: flex; gap: 10px; font-family: var(--font-ui); font-size: 0.72rem; font-weight: 700; opacity: 0.65; }
   .cw-stat { display: flex; align-items: center; gap: 3px; }
+  .cw-live-badge { font-size: 0.65rem; padding: 2px 6px; border-radius: 6px; background: rgba(16, 185, 129, 0.15); color: #065f46; font-weight: 800; border: 1px solid rgba(16, 185, 129, 0.3); }
   .cw-orb { position: absolute; border-radius: 50%; pointer-events: none; width: 100px; height: 100px; background: rgba(255,255,255,0.18); bottom: -30px; right: -20px; filter: blur(24px); }
   @keyframes cwFloat { 0%,100% { transform: translateY(0); } 50% { transform: translateY(-4px); } }
 `
 
-export function ClayWeather({ weather, cityName, dateStr }: ClayWeatherProps) {
+export function ClayWeather({
+  cityName,
+  dateStr,
+  lat,
+  lon,
+  startDate,
+  dayNumber = 1,
+  fallbackContext = '',
+  initialWeather,
+}: ClayWeatherProps) {
+  const [weather, setWeather] = useState<WeatherData>(() => {
+    if (initialWeather) return initialWeather
+    return getMockWeatherData(fallbackContext, dayNumber, cityName, startDate)
+  })
+  const [isLive, setIsLive] = useState(false)
+
+  useEffect(() => {
+    let active = true
+
+    async function loadLiveWeather() {
+      if (!cityName && lat === undefined) return
+      try {
+        const live = await getCityWeather(cityName, lat, lon, startDate, 1)
+        if (active && live && live.days && live.days.length > 0) {
+          const day = live.days[0]
+          setWeather({
+            condition: day.condition,
+            temp: day.temp,
+            wind: day.wind,
+            precip: day.precip,
+            desc: day.desc,
+          })
+          setIsLive(true)
+        }
+      } catch {
+        // Retain fallback on network failure
+      }
+    }
+
+    loadLiveWeather()
+    return () => {
+      active = false
+    }
+  }, [cityName, lat, lon, startDate])
+
   const bg = CONDITION_BG[weather.condition] ?? CONDITION_BG.cloudy
   const fg = CONDITION_FG[weather.condition] ?? '#37474F'
   const imgSrc = CONDITION_IMAGES[weather.condition] ?? '/clay_sun.jpg'
@@ -67,7 +121,10 @@ export function ClayWeather({ weather, cityName, dateStr }: ClayWeatherProps) {
       <div className="cw-root no-print" style={{ background: bg, color: fg }}>
         <div className="cw-orb" />
         <div className="cw-header">
-          <span className="cw-city">{cityName}</span>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <span className="cw-city">{cityName}</span>
+            {isLive && <span className="cw-live-badge">LIVE METEO</span>}
+          </div>
           <span className="cw-date">{dateStr}</span>
         </div>
         <div className="cw-main">
@@ -107,8 +164,7 @@ export function getMockWeatherData(
   const isRain  = lower.includes('rain') || lower.includes('shower') || lower.includes('drizzle')
   const isCloud = lower.includes('cloud') || lower.includes('overcast') || lower.includes('fog')
 
-  // Parse month from dateStr if provided
-  let month = 8 // Default to September (8 in 0-indexed JS Date, 9th month)
+  let month = 8
   if (dateStr) {
     const d = new Date(dateStr)
     if (!isNaN(d.getTime())) {
@@ -116,7 +172,6 @@ export function getMockWeatherData(
     }
   }
 
-  // Determine base temperature by climate region
   const isMed = /kemer|antalya|kas|kaş|fethiye|bodrum|alanya|marmaris|izmir|mugla|muğla|cyprus|greece|athens|santorini|rhodes|rome|naples|sicily|barcelona|malaga|nice/i.test(cityLower)
   const isTropical = /bali|thailand|bangkok|phuket|maldives|hawaii|caribbean|cancun|singapore|vietnam/i.test(cityLower)
   const isEastAsia = /japan|tokyo|kyoto|osaka|seoul|korea|shanghai|beijing|hong kong/i.test(cityLower)
@@ -124,18 +179,12 @@ export function getMockWeatherData(
 
   let baseTemp = 24
   if (isMed) {
-    // Mediterranean climate
-    if (month >= 5 && month <= 8) {
-      baseTemp = 30 // Summer / September: 30°C
-    } else if (month === 4 || month === 9) {
-      baseTemp = 25 // May / October: 25°C
-    } else if (month >= 10 || month <= 2) {
-      baseTemp = 17 // Winter: 17°C
-    } else {
-      baseTemp = 21
-    }
+    if (month >= 5 && month <= 8) baseTemp = 30
+    else if (month === 4 || month === 9) baseTemp = 25
+    else if (month >= 10 || month <= 2) baseTemp = 17
+    else baseTemp = 21
   } else if (isTropical) {
-    baseTemp = 31 // Year-round tropical: 31°C
+    baseTemp = 31
   } else if (isEastAsia) {
     if (month >= 5 && month <= 8) baseTemp = 29
     else if (month === 3 || month === 4 || month === 9 || month === 10) baseTemp = 20
@@ -145,12 +194,11 @@ export function getMockWeatherData(
     else if (month === 3 || month === 4 || month === 9 || month === 10) baseTemp = 15
     else baseTemp = 6
   } else {
-    // General default
     baseTemp = 23
   }
 
   const seed = (dayNumber * 7 + 13) % 5
-  const temp = baseTemp + (seed - 2) // slight ±2° variance per day
+  const temp = baseTemp + (seed - 2)
   const wind = 8 + ((dayNumber * 3) % 12)
   const precip = isRain || isStorm ? 60 + ((dayNumber * 5) % 30) : isCloud ? 20 + (dayNumber % 15) : 0 + (dayNumber % 8)
 

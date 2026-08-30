@@ -142,9 +142,59 @@ export async function* streamRegenerateDay(
 }
 
 /**
+ * Weather interface returned by backend WeatherAdapter.
+ */
+export interface DayWeather {
+  day_offset: number
+  date: string
+  temp: number
+  temp_min: number
+  temp_max: number
+  condition: 'sunny' | 'partly_cloudy' | 'cloudy' | 'rain' | 'storm' | 'snow'
+  desc: string
+  precip: number
+  wind: number
+  recommendation: string
+}
+
+export interface CityWeatherResponse {
+  city: string
+  lat: number
+  lon: number
+  days: DayWeather[]
+}
+
+/**
+ * Fetches live weather forecast from backend Open-Meteo adapter.
+ */
+export async function getCityWeather(
+  city?: string,
+  lat?: number,
+  lon?: number,
+  startDate?: string,
+  days = 1,
+): Promise<CityWeatherResponse | null> {
+  const params = new URLSearchParams()
+  if (city) params.set('city', city)
+  if (lat !== undefined && lat !== null) params.set('lat', String(lat))
+  if (lon !== undefined && lon !== null) params.set('lon', String(lon))
+  if (startDate) params.set('start_date', startDate)
+  if (days) params.set('days', String(days))
+
+  try {
+    const res = await fetch(`${BASE}/weather?${params.toString()}`)
+    if (!res.ok) return null
+    return await res.json()
+  } catch (err) {
+    console.warn('Weather fetch failed:', err)
+    return null
+  }
+}
+
+/**
  * Fetches all saved itineraries summary list.
  */
-export async function getItineraries(limit = 50): Promise<ItinerarySummary[]> {
+export async function getItineraries(limit = 100): Promise<ItinerarySummary[]> {
   const res = await fetch(`${BASE}/itineraries?limit=${limit}`)
   if (!res.ok) throw new Error(`Failed to fetch itineraries: ${res.status}`)
   return res.json()

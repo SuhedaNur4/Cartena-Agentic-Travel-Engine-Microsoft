@@ -4,7 +4,7 @@ import { DayEditor } from './DayEditor'
 import { useUpdateDay } from '../../hooks/useUpdateDay'
 import { useRegenerateDay } from '../../hooks/useRegenerateDay'
 import { MapWidget } from './MapWidget'
-import { ClayWeather, getMockWeatherData } from './ClayWeather'
+import { ClayWeather } from './ClayWeather'
 
 const TIME_SLOTS: {
   key: 'morning' | 'afternoon' | 'evening'
@@ -819,13 +819,21 @@ export function DayCard({
           </div>
 
           <ClayWeather
-            weather={getMockWeatherData(
-              (day.morning?.description || '') + (day.afternoon?.description || '') + (day.evening?.description || ''),
-              day.day_number,
-              cityLabel || destination,
-              itineraryStartDate,
-            )}
-            cityName={cityLabel}
+            cityName={cityLabel || destination}
+            dayNumber={day.day_number}
+            startDate={(() => {
+              if (itineraryStartDate) {
+                const d = new Date(itineraryStartDate)
+                d.setDate(d.getDate() + day.day_number - 1)
+                if (!isNaN(d.getTime())) {
+                  return d.toISOString().split('T')[0]
+                }
+              }
+              const d = new Date()
+              d.setDate(d.getDate() + day.day_number - 1)
+              return d.toISOString().split('T')[0]
+            })()}
+            fallbackContext={(day.morning?.description || '') + (day.afternoon?.description || '') + (day.evening?.description || '')}
             dateStr={(() => {
               if (itineraryStartDate) {
                 const d = new Date(itineraryStartDate)
