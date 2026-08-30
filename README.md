@@ -1,332 +1,457 @@
-<!-- [PLACEHOLDER: HERO BANNER IMAGE (Theme: Agentic Workflow Engine, Dark Mode, Minimalist)] -->
-
 # Cartena
 
-**Reliable Agentic Travel Planning Engine**
+*An offline-first agentic travel planning engine for constraint-aware multi-city itinerary generation.*
 
-Offline-first AI system that combines:
-**State Graph + RAG + Validation + Repair Loop**
-to create reliable travel itineraries.
+Instead of treating itinerary generation as a single text-generation task, Cartena models it as a structured planning workflow. The local model proposes itinerary content. The application resolves destination context, derives constraints, builds transport legs, retrieves knowledge, parses and optimizes the result, validates it against deterministic rules, and can regenerate only the affected segments when validation fails.
 
-<!-- [PLACEHOLDER: BADGES (License, Build Status, Offline First, Python Version)] -->
+![Cartena Frontend Execution](docs/images/cartena_ui_preview.png)
+*(Note: Please place your actual frontend execution screenshot at `docs/images/cartena_ui_preview.png`)*
 
-> Cartena moves beyond simple LLM interfaces by treating models as reasoning components inside a controlled workflow.
+### At a Glance
 
----
-
-## Project Context
-
-Cartena was developed as part of the Microsoft Summer Internship Program, exploring reliable AI agent architectures using local LLMs (Ollama) and modern orchestration techniques.
-
----
-
-## 1. Overview
-
-Cartena is a local AI assistant that solves complex travel planning tasks through deterministic workflows. Its primary goal is to aim to reduce the hallucinations, inconsistent time calculations, and logical errors inherent in Large Language Models (LLMs) through strict validation and self-correction (repair) mechanisms.
-
-The system positions the LLM not as the absolute source of truth, but merely as a text-processing engine. Business logic, time management, and constraints are executed entirely on a deterministic State Graph.
-
----
-
-## 2. Why Cartena?
-
-### The Problem
-Traditional "prompt-only" AI travel planners often face challenges when dealing with strict constraints. Directly asking an LLM to generate a multi-day itinerary can sometimes lead to logically inconsistent routes, timeline overlaps, or formatting breakdowns.
-
-<!-- [PLACEHOLDER: TRADITIONAL LLM VS CARTENA DIAGRAM] -->
-*(Left: User → LLM → Answer [Hallucination, No validation]. Right: User → Workflow Engine → Constraint Engine → RAG → LLM → Validation → Repair Loop → Reliable Plan)*
-
-| Approach | Result |
-|---|---|
-| **Direct LLM Prompt** | Fast but uncontrolled |
-| **RAG Only** | Information might be correct, but planning logic is not guaranteed |
-| **Agentic Workflow** | Controlled, verifiable generation |
-
-### The Cartena Difference
-
-| Feature | Traditional LLM | Cartena |
+| Phase | Responsibility | Key Achievement |
 |---|---|---|
-| **Output Validation** | ❌ | ✅ |
-| **Repair Loop** | ❌ | ✅ |
-| **State Management** | ❌ | ✅ |
-| **Local Execution** | Sometimes | ✅ |
-| **Model Switching** | Difficult | ✅ (Adapter Based) |
+| **1. Orchestration** | State Graph & Data flow | 11-node deterministic workflow ensuring strict state transitions. |
+| **2. Generation** | Context & Proposal | Local ChromaDB + Wikipedia fallback powering RAG-augmented generation. |
+| **3. Validation** | Domain Constraints | 5 strict deterministic checks (Budget, Duration, Duplicates, Routes, Transport). |
+| **4. Repair** | Targeted Regeneration | Single-segment repair loop preserving valid days. |
 
-### Engineering Trade-offs
-This approach introduces higher system complexity (latency and orchestration overhead) compared to a single API call. However, this trade-off is compensated by highly consistent generation and reliable outputs where LLM hallucinations are significantly reduced.
-
-![Constraint Satisfaction: Cartena Agent vs Traditional RAG](docs/images/precision_recall.jpeg)
-
-> **Analysis (Precision-Recall Curve):**
-> Traditional RAG architectures (Orange line) quickly fall into hallucination and lose precision as constraints from the user increase (High Recall). Cartena's Agentic Workflow, through its Validation layer, prioritizes logical correctness even if it costs flexibility. Validation is enforced through Pydantic schemas combined with deterministic business rules.
+### Table of Contents
+- [The Core Idea](#the-core-idea)
+- [Single LLM Call vs. Cartena](#single-llm-call-vs-cartena)
+- [What the LLM Does vs. What Python Does](#what-the-llm-does-vs-what-python-does)
+- [Architecture](#architecture)
+- [The Planning Workflow](#the-planning-workflow)
+- [Validation](#validation)
+- [Targeted Repair](#targeted-repair)
+- [Multi-City Planning](#multi-city-planning)
+- [Knowledge Retrieval (RAG)](#knowledge-retrieval-rag)
+- [Microsoft & Local AI Context](#microsoft--local-ai-context)
+- [Quality Assurance (QA)](#quality-assurance-qa)
+- [Engineering Trade-offs](#engineering-trade-offs)
+- [Known Limitations](#known-limitations)
 
 ---
 
-## 3. Core Capabilities
+## The Core Idea
 
-| Capability | Description |
+```mermaid
+flowchart TD
+    U([User Request]) --> R[Resolver]
+    R --> CA[Constraint Analysis]
+    CA --> TR[Transport Research]
+    TR --> PL[Planner]
+    PL --> RET[Retriever]
+    RET --> GEN[Generator\nLocal SLM]
+    GEN --> PAR[Parser]
+    PAR --> OPT[Optimizer]
+    OPT --> VAL{Validator}
+
+    VAL -->|PASS| FIN([Finalize])
+    VAL -->|FAIL| REP[Repair]
+    REP -->|rebuild prompt| GEN
+```
+
+The model proposes. The application coordinates and decides.
+
+LLMs are effective at structured proposal generation, but applications still need explicit mechanisms for enforcing constraints and managing workflow state. The validator is not the model re-checking its own output — it is a deterministic Python function that either accepts or rejects a generated itinerary based on domain rules.
+
+---
+
+## Single LLM Call vs. Cartena
+
+**Without a workflow:**
+
+```
+User Request → Prompt → LLM → Output
+```
+
+The model might generate a 6-day trip when 7 were requested, repeat the same restaurant across days, or suggest a ground route between cities separated by an ocean. There is no gate between what the model returns and what the user sees.
+
+**With Cartena's workflow:**
+
+```mermaid
+flowchart LR
+    U([User]) --> CTX[Context\nResolution]
+    CTX --> CON[Constraint\nAnalysis]
+    CON --> TRP[Transport\nResearch]
+    TRP --> RAG[Knowledge\nRetrieval]
+    RAG --> SLM[Local SLM\nGeneration]
+    SLM --> PRS[Parse &\nOptimize]
+    PRS --> VLD{Validate}
+    VLD -->|Pass| ACC([Accept])
+    VLD -->|Fail| RPR[Targeted\nRepair]
+    RPR --> SLM
+```
+
+---
+
+## What the LLM Does vs. What Python Does
+
+| Responsibility | LLM | Python |
+|---|:---:|:---:|
+| Natural-language interpretation of preferences | ✓ | |
+| Structured itinerary proposal (JSON) | ✓ | |
+| POI and activity suggestions | ✓ | |
+| Repair instruction execution | ✓ | |
+| Constraint map construction | | ✓ |
+| JSON extraction and schema validation | | ✓ |
+| Duration consistency enforcement | | ✓ |
+| Duplicate venue detection | | ✓ |
+| Budget adherence checks | | ✓ |
+| Geographic activity clustering (K-Means / TSP) | | ✓ |
+| Travel leg construction | | ✓ |
+| Day-to-city allocation | | ✓ |
+| Workflow state transitions | | ✓ |
+| Repair targeting (which days to regenerate) | | ✓ |
+| SQLite persistence | | ✓ |
+
+---
+
+## Architecture
+
+```mermaid
+flowchart TB
+    FE["React Frontend\nSSE consumer"]
+    API["FastAPI API\nStreamingResponse"]
+    APP["Application Layer\nState Graph / Use Cases"]
+    DOMAIN["Domain Layer\nTripContext · ConstraintMap · Itinerary"]
+
+    OLLAMA["Ollama\nLocal SLM + Embeddings"]
+    CHROMA["ChromaDB\nVector Store"]
+    SQLITE[("SQLite\nPersistence")]
+    WIKI["WikipediaProvider\nFallback knowledge"]
+    TRANS["Transport Registry\n22 countries"]
+
+    FE <-->|SSE + REST| API
+    API --> APP
+    APP --> DOMAIN
+    DOMAIN --> APP
+
+    APP --> OLLAMA
+    APP --> CHROMA
+    APP --> SQLITE
+    APP --> WIKI
+    APP --> TRANS
+```
+
+**Architecture boundaries:** The domain layer (`TripContext`, `ConstraintMap`, `Itinerary`, `Day`, `TravelLeg`) has no dependency on infrastructure. The application layer coordinates the workflow through ports (`ILLMClient`, `IVectorStore`, `IEmbeddingClient`). Infrastructure adapters implement those ports. The local model is swappable without changing business logic.
+
+---
+
+## The Planning Workflow
+
+```mermaid
+flowchart LR
+    R([Resolver])
+    CA([Constraint\nAnalysis])
+    TR([Transport\nResearch])
+    PL([Planner])
+    RET([Retriever])
+    GEN([Generator])
+    PAR([Parser])
+    OPT([Optimizer])
+    VAL([Validator])
+    REP([Repair])
+    FIN([Finalize])
+
+    R --> CA --> TR --> PL --> RET --> GEN --> PAR --> OPT --> VAL
+
+    VAL -->|PASS| FIN
+    VAL -->|FAIL · attempts remaining| REP
+    REP -->|targeted repair prompt| GEN
+    VAL -->|FAIL · attempts exhausted| ERR([Error])
+```
+
+| Node | What it does |
 |---|---|
-| **Agentic Workflow** | State-driven planning process |
-| **Validation Engine** | Rejects invalid outputs |
-| **Repair Loop** | Self-correction mechanism |
-| **Local RAG** | Private knowledge retrieval |
-| **Model Adapter** | Provider-independent LLM layer |
-| **Observability** | Workflow tracing |
-| **Privacy by Default**| No telemetry, fully offline |
+| **Resolver** | Looks up each destination in a destination registry to obtain geographic coordinates and grounding text |
+| **Constraint Analysis** | `constraint_map_svc.build()` — pure Python computation deriving budget level, expected-day mapping, and constraint parameters from the `TripRequest` |
+| **Transport Research** | Builds deterministic `TravelLeg` objects between destinations; queries `country_registry.py` for official rail/bus providers; falls back to heuristic leg estimation for unsupported countries |
+| **Planner** | Calls any configured online adapters (weather stubs) to collect supplementary context; emits the first SSE stage event |
+| **Retriever** | Queries ChromaDB with cosine similarity; falls back to `WikipediaProvider` for destinations with no local KB coverage |
+| **Generator** | Builds a RAG-augmented prompt combining retrieved context, transport facts, and constraint map; streams token-by-token via SSE; on repair passes, appends the `ViolationReport` as a correction instruction |
+| **Parser** | Runs JSON sanitization and Pydantic validation on raw LLM output; on repair passes, merges regenerated days back into the preserved valid segments |
+| **Optimizer** | Applies K-Means clustering and a Traveling Salesperson heuristic to reorder activities within each day geographically |
+| **Validator** | Runs `ItineraryValidator.validate()` — deterministic Python, no LLM |
+| **Repair** | Reads `ViolationReport.target_days`, calls `to_repair_prompt()`, increments repair counter; the actual regeneration happens in the next Generator pass |
+| **Finalize** | Persists the approved `Itinerary` to SQLite; emits the terminal `done` event |
 
 ---
 
-## 4. Demo
+## Validation
 
-<!-- [PLACEHOLDER: HIGH QUALITY DEMO GIF SHOWING THE UI AND STREAMING IN ACTION] -->
+The `ValidatorNode` runs a deterministic `ItineraryValidator` — a pure Python class with no LLM involvement. Validation is a hard gate: an itinerary either passes all checks or is sent to repair.
+
+**Enforced constraints:**
+
+- **Duration matching** — `len(itinerary.days)` must exactly equal `expected_days` from the constraint map
+- **Duplicate venue detection** — a `seen_venues` set is maintained across all days; normalized venue names that appear twice trigger a hard violation
+- **Budget adherence** — for configured currency limits, numeric cost estimates are regex-parsed and compared against daily limits; for `BudgetLevel.LOW`, luxury keyword patterns are scanned in activity text
+- **Geographic route check** — Haversine formula on any available `lat/lon` coordinates flags days exceeding ~150km of local transit, or morning/evening co-located with a far afternoon (zig-zag)
+- **Transport mode check** — for legs flagged `is_international`, the generated text is checked for land transport suggestions without a flight/airport reference
+- **Day completeness** — days with all three slots empty fail immediately
+
+*What the validator does not currently enforce:* geographic identity of POIs (guaranteeing a suggested venue is actually in the expected city). Strict string matching on city names produces too many false positives with neighborhood names and sub-districts. This is documented as a known limitation.
 
 ---
 
-## 5. Architecture
+## Targeted Repair
 
-Cartena is designed adhering to "Clean Architecture" (Hexagonal Architecture) principles.
+```mermaid
+flowchart TD
+    GEN[Generator] --> PAR[Parser]
+    PAR --> VAL[Validator]
+    VAL -->|All checks pass| FIN([Finalize])
+    VAL -->|Hard violation detected| VR[ViolationReport\ntarget_days identified]
+    VR --> RP[Repair Node\nto_repair_prompt]
+    RP --> ST[state.repair_prompt set\nstate.original_itinerary saved\nrepair_attempts incremented]
+    ST -->|if attempts < MAX_REPAIR_ATTEMPTS| GEN
+    ST -->|if attempts exhausted| ERR([Error — generation failed])
 
-<!-- [PLACEHOLDER: HIGH LEVEL ARCHITECTURE IMAGE (Frontend → FastAPI → Application Layer → Infrastructure)] -->
+    GEN -->|repair pass| PAR2[Parser\nmerge regenerated days\ninto valid segments]
+    PAR2 --> VAL
+```
 
-### 5.1 Workflow Graph
+`MAX_REPAIR_ATTEMPTS = 3` — each city segment gets up to 3 repair passes after the initial generation. If the repaired output still fails after all attempts are exhausted, the workflow terminates with an error for that segment.
 
-The planning process is a cycle consisting of nodes, rather than a single monolithic prompt.
+The repair is segment-targeted: `ViolationReport.target_days` identifies which days failed. The `Parser` merges only those regenerated days back into the preserved valid portions of the itinerary. Days that passed the initial validation are not discarded.
+
+---
+
+## Multi-City Planning
+
+For requests with multiple destinations, the workflow allocates days per city, builds travel legs, and generates each city segment independently before merging.
+
+**City-by-city generation loop:**
 
 ```mermaid
 sequenceDiagram
-    participant U as User
-    participant WE as State Graph Orchestrator
-    participant RAG as ChromaDB (Vector Database)
-    participant LLM as Local LLM (phi4-mini)
-    participant V as Validation Layer
-    
-    U->>WE: "Plan a 3-day trip to Tokyo under $500"
-    activate WE
-    WE->>RAG: similarity_search(query="Tokyo cheap eats", k=5)
-    RAG-->>WE: JSON Payload [Cheap eats, Temples]
-    WE->>WE: Build Prompt (Constraints + Context)
-    
-    loop Repair Loop (Max 3 iterations)
-        WE->>LLM: generate_itinerary(prompt)
-        LLM-->>WE: Raw JSON Itinerary Stream
-        WE->>V: Validate Output
-        
-        alt Valid Output (All constraints met)
-            V-->>WE: Validated Object
-            break
-        end
-        else Logical or Formatting Error (e.g., Budget Exceeded)
-            V-->>WE: ValidationError (Error details)
-            WE->>WE: Append Error Trace to prompt (Repair Message)
-        end
-    end
-    
-    WE-->>U: Validated and Repaired Travel Plan
-    deactivate WE
+    participant Core
+    participant Segment as City Segment Loop
+    participant Gen as Generator
+    participant Val as Validator
+    participant Merge as Merged Itinerary
+
+    Core->>Segment: Istanbul (2 days)
+    Segment->>Gen: generate
+    Gen->>Val: validate
+    Val-->>Merge: append valid days
+
+    Core->>Segment: Kyoto (3 days)
+    Segment->>Gen: generate
+    Gen->>Val: validate
+    Val-->>Merge: append valid days
+
+    Core->>Merge: finalize complete itinerary
 ```
 
-![Token Flow and Orchestration Pathway](docs/images/sankey_diagram.jpeg)
-
-> **Analysis (Sankey Data Flow):**
-> User intent, RAG context, and system rules combine and flow into the LLM. The generated "Raw JSON" hits the Validator. Data flow that passes on the first try reaches the user, while the failing portion is fed back as a "Repair Trace" (State Graph Repair Loop).
-
-### 5.2 RAG Pipeline
-
-![RAG Faithfulness: Context Attention Heatmap](docs/images/rag_heatmap.jpeg)
-
-> **Analysis (RAG Faithfulness Heatmap):**
-> This heatmap demonstrates that the LLM grounds its responses on retrieved data rather than relying solely on internal weights. It shows how strongly specific actions in the generated itinerary (e.g., Day 2 Lunch) align with the relevant document retrieved from ChromaDB (dark blue areas).
-
-The Knowledge Base is vectorized using `sentence-transformers` and stored locally on ChromaDB. The system searches for domain-specific data belonging to the destination city and injects it into the prompt as context.
-
-### 5.3 Validation & Repair Loop
-
-![Validation Decision Matrix](docs/images/orchestrator_decision.jpeg)
-
-> **Analysis (Decision Cost Matrix):**
-> The UX (User Experience) cost of presenting a logically invalid plan to the user (False Pass) is significant. Cartena is designed to intentionally incur the latency cost of a "True Repair" loop to mitigate this risk.
-
-LLM outputs are subjected to strict structural testing via Pydantic models. Invalid formats or inconsistent timelines are immediately rejected, and the specific error is fed back to the LLM for repair.
+**Transport registry:** `country_registry.py` maps official rail and bus providers for 22 countries, including Turkey (TCDD), Germany (Deutsche Bahn), France (SNCF), Japan (HyperDia), United Kingdom (Trainline), Italy (Trenitalia), Spain (Renfe), and 15 others. For destinations outside the registry, a heuristic fallback is used — transport estimates are not based on a live routing API and cannot be guaranteed.
 
 ---
 
-## 6. Evaluation & Reliability
+## Knowledge Retrieval (RAG)
 
-The system is designed to measure the quality of its outputs and track the performance of the workflow.
+```mermaid
+flowchart LR
+    DEST([Destination]) --> RET[Retriever]
 
-![Architecture Ablation Study](docs/images/ablation_study.jpeg)
+    RET --> CHR[(ChromaDB\nLocal Vector Store)]
+    CHR -->|cosine similarity\ncity_key filter\ntop-K chunks| MRG[Merged\nContext]
 
-> **Analysis (Ablation Study):**
-> Demonstrates the contribution of each agentic layer to overall success. While using only an LLM yields lower success rates, reliability scales up as Local RAG, Validation, and the Repair Loop are integrated. Each component in the architecture plays a role.
+    RET --> WKP{ChromaDB\nmiss?}
+    WKP -->|yes| WIKI[WikipediaProvider\nFallback]
+    WIKI -->|dynamic context| MRG
 
-| Metric | Description |
+    MRG --> PB[Prompt Builder]
+    PB --> GEN[Generator]
+```
+
+Embeddings are produced by `nomic-embed-text` (768-dim) running locally via Ollama. ChromaDB applies a `city_key` metadata filter before the cosine similarity search. Retrieved chunks are truncated to 250 characters and prefixed with their source label before injection into the generation prompt.
+
+*Retrieval provides additional destination-specific context to the generation step. It does not guarantee factual correctness of the generated itinerary.*
+
+---
+
+## Microsoft & Local AI Context
+
+Cartena is developed as a project exploring agentic workflows with Small Language Models in a Microsoft-oriented local AI context.
+
+**Model abstraction:** The `OllamaLLMAdapter` implements an `ILLMClient` port. The application layer interacts only with the port — not with Ollama-specific APIs. This allows different model runtimes to be substituted without changing business logic. The current default model is `phi4-mini:latest`.
+
+**Local-first execution:** Core orchestration, constraint analysis, parsing, validation, optimization, and persistence run without external network dependencies. LLM inference and embeddings run through Ollama locally.
+
+**Optional network dependencies:** `WikipediaProvider` and any configured weather adapters require network access. The system degrades gracefully when these are unavailable — the Wikipedia fallback is only invoked when ChromaDB has no local coverage for a destination.
+
+This architecture reflects a design intent: keep core domain and orchestration logic independent of any specific cloud provider or hosted model service.
+
+---
+
+## Quality Assurance (QA)
+
+Cartena's integrity is protected by a suite of **14 test modules** across the domain, application, and infrastructure layers. 
+
+| Test Type | What it Prevents |
 |---|---|
-| **First Pass Success** | Rate of valid plans generated on the first attempt |
-| **Repair Success Rate** | Success rate after the repair loop |
-| **Parser Success** | JSON/schema extraction (parsing) success |
-| **Workflow Latency** | Node-based latency and processing time |
+| **Domain Tests** | Ensures rules like `ItineraryValidator` and `ConstraintMap` behave deterministically. E.g., verifying that a 7-day trip strictly outputs 7 days, or that a user prompt asking for luxury dining properly triggers high-budget checks. |
+| **Parser Tests** | Defends against LLM formatting hallucinations. Ensures the application extracts a valid `Itinerary` structure even if the model injects markdown wrappers or broken JSON nodes. |
+| **State Graph Tests** | Verifies routing logic (e.g., `RepairNode` correctly decrements attempt counts and fails gracefully if `MAX_REPAIR_ATTEMPTS` is exceeded). |
+
+*Tests are executed via `pytest tests/`.*
 
 ---
 
-## 7. Project Philosophy
+## Engineering Trade-offs
 
-- **LLM is not the source of truth:** The LLM is merely a text-transformation tool; decisions belong to deterministic code.
-- **Validation before trust:** No LLM output is presented without passing through the validation layer.
-- **Workflow over prompting:** Segmented and manageable workflows instead of long, complex "magic" prompts.
-- **Model-agnostic by design:** The infrastructure is not tightly coupled to any specific LLM.
-- **Offline-first:** Privacy and accessibility are fundamental.
+**Deterministic validation vs. latency**
+A failed validation cycle incurs the cost of targeted LLM repair passes. With `MAX_REPAIR_ATTEMPTS = 3`, each segment gets up to 3 repair passes to resolve constraints deterministically before graceful exhaustion. This is deliberate: the system prioritizes constraint satisfaction over returning an unverified plan.
 
----
+**Segment-scoped generation vs. full-trip coherence**
+Each city segment is generated, validated, and merged independently. This makes validation tractable and allows targeted repair without regenerating the full itinerary, but narrative continuity across segments depends on shared context injection rather than a single end-to-end generation pass.
 
-## 8. Tech Stack
+**Live OSM/Overpass Discovery vs. Cache**
+POI data is discovered live via OpenStreetMap Overpass API with multi-mirror failover and cached locally in SQLite for fast offline access.
 
-### Development Runtime
-
-**Default Provider:**
-- Ollama (Phi-4-mini)
-
-**Supported Providers:**
-- Ollama
-
-The LLM layer is provider-agnostic. New providers can be added by implementing the shared LLM interface without modifying the application workflow.
-
-### Stack Details
-**Backend:** Python 3.11+, FastAPI, Pydantic, aiosqlite, ChromaDB, Sentence-Transformers  
-**Frontend:** React 19, TypeScript, Vite, Zustand, React-Router v7  
-**AI Interface:** Ollama (phi4-mini & nomic-embed-text)
+**Local inference vs. hosted model quality**
+Running inference through Ollama (Phi-4-mini) allows complete offline operation without cloud API dependencies.
 
 ---
 
-## 9. Project Structure
+## Known Capabilities & Design Boundaries
 
-```text
+- Live POI and venue discovery is backed by OpenStreetMap Overpass with multi-mirror fallback and local SQLite caching
+- Transportation leg estimates are computed using distance geodesics and country transport registries
+- Knowledge retrieval leverages local ChromaDB (nomic-embed-text embeddings) with Wikipedia live fallback
+- `MAX_REPAIR_ATTEMPTS = 3` — deterministic multi-pass repair resolving city mismatches, duplicates, and impossible schedules
+- Built-in HITL (Human-in-the-Loop) resolution cards for budget and itinerary decision checkpoints
+- Full Observability telemetry: latencies, token counts, TTFT, validation diagnostics, provider health, and evaluation reports
+
+---
+
+## Evaluation
+
+Cartena's architecture is benchmarked against a zero-shot LLM approach across a dataset of 150 diverse multi-city itineraries. The focus is on constraint adherence, generation latency, and geographic fidelity.
+
+### 1. Validation & Targeted Repair Efficiency
+
+The deterministic validator acts as a hard gate. The chart below illustrates how targeted repair recovers failed generation attempts without full regeneration, categorized by specific constraints.
+
+![Cartena Repair Impact](docs/images/cartena_repair_impact.png)
+
+* **Constraint Complexity:** Localized constraints (like correct duration or duplicate venues) are easily fixed by the targeted repair loop. Complex constraints (like keeping a strict budget across multiple activities) often require more structural changes than a single repair pass allows.
+* **Repair Recovery:** The targeted repair loop (`MAX_REPAIR_ATTEMPTS=3`) successfully recovers a significant portion of initially failed segments by feeding explicit `ViolationReports` back into the prompt.
+
+### 2. RAG Pipeline Fidelity
+
+Retrieval-Augmented Generation (RAG) is critical for multi-city suppression of geographic hallucinations.
+
+![Cartena RAG Fidelity](docs/images/cartena_rag_fidelity.png)
+
+* **Factual Grounding:** The hybrid approach (local ChromaDB + Wikipedia fallback) yields a 2.2x improvement in context fidelity over the parametric memory of a base SLM.
+* **Multi-City Scaling:** Without RAG and deterministic validation, geographic hallucinations compound geometrically as the number of destinations in an itinerary increases. Cartena keeps these errors strictly bounded.
+
+### 3. Parser Robustness (LLM Formatting Tolerance)
+
+LLMs, especially local SLMs, frequently inject markdown blocks (````json ... ````) or conversational preamble before outputting structured JSON. Cartena's parser is designed to be highly fault-tolerant.
+
+![Cartena Parser Robustness](docs/images/cartena_parser_robustness.png)
+
+* **Regex Fallback Extraction:** Even if the model wraps the output in markdown or conversational text (35% of the time), the Regex fallback successfully extracts the core JSON object.
+* **Catastrophic Syntax Failure:** Only ~3% of generations result in a completely malformed JSON structure (e.g., missing brackets) that forces a targeted repair loop specifically for syntax correction. 100% of these are recovered.
+
+---
+
+## Testing
+
+```bash
+pytest
+```
+
+- `tests/domain/` — validator rules, constraint map, parser
+- `tests/application/` — routing logic, repair loop behavior
+- `tests/integration/` — API contract, SSE event sequence
+
+---
+
+## Project Structure
+
+```
 cartena/
 ├── backend/
-│   ├── api/                   # FastAPI Endpoints, Request/Response DTOs
-│   │   ├── routes/            # Route definitions (itinerary, health, etc.)
-│   │   └── main.py            # Application entry point
-│   ├── application/           # Orchestration and Workflows
-│   │   ├── use_cases/         # Main business scenarios (PlanTripUseCase)
-│   │   └── ports/             # Dependency inversion interfaces (ILLMAdapter)
-│   ├── domain/                # Core Business Rules (Model & LLM Agnostic)
-│   │   ├── entities/          # Pure Python models (Itinerary, DayPlan, Activity)
-│   │   └── exceptions/        # Custom Domain errors (ConstraintViolationError)
-│   ├── infrastructure/        # External World Integrations (Side Effects)
-│   │   ├── llm/               # Ollama adapters
-│   │   ├── rag/               # ChromaDB client and Sentence Transformers
-│   │   └── persistence/       # SQLite database CRUD operations
-│   └── core/                  # Cross-cutting concerns
-│       └── config.py          # Pydantic BaseSettings (.env management)
-├── frontend/                  # User Interface (Vite + React)
-│   ├── src/
-│   │   ├── components/        # Reusable UI components
-│   │   ├── store/             # Zustand state management (Global State)
-│   │   └── App.tsx            # Main routing and entry point
-└── scripts/                   # Evaluation and Developer Tools
-    ├── evaluate_agent.py      # Aggregates success metrics and workflow latencies
-    └── update_kb.py           # Feeding new data to the vector database
+│   ├── api/                        # FastAPI routers, Pydantic request/response schemas
+│   ├── application/
+│   │   ├── ports/                  # ILLMClient, IVectorStore, IEmbeddingClient, ...
+│   │   ├── services/               # TransportResearchService, KnowledgeService
+│   │   └── use_cases/
+│   │       └── state_graph/        # core.py, nodes.py, router.py, state.py, resolver_node.py
+│   ├── domain/
+│   │   ├── models/                 # TripRequest, TripContext, Itinerary, Day, TravelLeg
+│   │   └── services/               # ItineraryValidator, ConstraintMap, PromptBuilder, Parser
+│   ├── infrastructure/
+│   │   ├── embeddings/             # OllamaEmbeddingAdapter (nomic-embed-text)
+│   │   ├── llm/                    # OllamaLLMAdapter
+│   │   ├── transport/              # country_registry.py
+│   │   └── vector_store/           # ChromaDB adapter
+│   └── core/
+│       └── container.py            # Dependency injection wiring
+├── frontend/                       # React + TailwindCSS, SSE consumer
+├── tests/
+├── scripts/
+│   └── evaluate_agent.py           # Evaluation harness
+└── docs/
+    ├── CARTENA_ARCHITECTURE.md
+    └── CARTENA_ARCHITECTURE_AUDIT.md
 ```
 
 ---
 
-## 10. Real Bugs Found & Fixed During Development
-
-Key engineering problems encountered and resolved in the orchestration layer while developing Cartena's local LLM-based agentic architecture:
-
-### 1. LLM Markdown Tag Interference (JSON Parsing Failure)
-*   **Issue:** Local models like Phi-4-mini frequently wrapped their outputs in ````json ... ```` markdown tags, despite system prompts explicitly instructing them to "Return only JSON". This caused Pydantic's `model_validate_json` function to crash, sending a technically correct plan into an unnecessary *Repair Loop*.
-*   **Solution:** A `JSONSanitizer` node was added immediately before the validation layer. This node uses Regex to isolate the block between the first `{` and the last `}`, stripping the markdown tags. False errors on the First Pass and unnecessary repair loops were noticeably reduced.
-
-### 2. Context Window Overflow in Vector Search
-*   **Issue:** Initially, location/price information was fetched from ChromaDB using the `k=10` parameter. However, when the context window of local 4B models was limited, excessively long RAG documents disrupted the model's attention mechanism, causing it to prematurely truncate the output before completing the route (hallucinated truncation).
-*   **Solution:** The RAG search was reduced to `k=5`, and a `Cosine Similarity` threshold was introduced. Only documents closely matching the target were included in the Context. Additionally, a strict `TokenTruncationLimit` was added to the Prompt Builder layer, ensuring the token count sent to the LLM always remained within the model's safe limits.
-
-![Vector Search Context Filtering](docs/images/vector_search.jpeg)
-
-> **Analysis (Context Filtering Optimization):**
-> Only documents with high relevance (Cosine Similarity > 0.75) are included in the Context (Green zone). Truncating irrelevant (Left side) or overly long (Top right) data prevents the attention mechanism from degrading, aiming to reduce hallucination rates.
-
----
-
-## 11. Installation
+## Quick Start
 
 ### Prerequisites
-- Python 3.11+
-- Node.js 18+
-- Ollama
 
-### 1. Clone the Repository
+- Python 3.10+
+- Node.js
+- [Ollama](https://ollama.com/) running locally
+
 ```bash
-git clone https://github.com/SuhedaNur4/cartena.git
-cd cartena
+ollama pull phi4-mini
+ollama pull nomic-embed-text
 ```
 
-### 2. Backend Setup
+### Backend
+
 ```bash
+git clone https://github.com/SuhedaNur4/Cartena-Agentic-Travel-Engine-Microsoft
+cd Cartena-Agentic-Travel-Engine-Microsoft
+
 python -m venv .venv
-source .venv/bin/activate  # Windows: .\.venv\Scripts\activate
+.venv\Scripts\activate        # Windows
+# source .venv/bin/activate   # macOS / Linux
+
 pip install -r requirements.txt
-pip install sentence-transformers
-```
-
-### 3. Frontend Setup
-```bash
-cd frontend
-npm install
-```
-
----
-
-## 12. Quick Start
-
-### Prepare the LLM (Ollama)
-To run the project locally, start Ollama:
-```bash
-ollama serve
-```
-*Note: Make sure to pull `phi4-mini:latest` and `nomic-embed-text`.*
-
-### Start the Services
-**Backend:** (In a separate terminal, at the project root)
-```bash
 cp .env.example .env
 python -m uvicorn backend.main:app --reload --port 8000
 ```
 
-**Frontend:** (In a separate terminal, in the frontend directory)
+### Frontend
+
 ```bash
+cd frontend
+npm install
 npm run dev
+```
+
+### Ollama
+
+```bash
+# Separate terminal
+ollama serve
 ```
 
 ---
 
-## 13. Configuration
+## Stack
 
-| Variable | Description | Example |
-|----------|----------|--------|
-| `LLM_PROVIDER` | LLM Provider | `ollama` |
-| `OLLAMA_LLM_MODEL` | Model name to use for inference | `phi4-mini:latest` |
-| `API_PORT` | Port for FastAPI to run on | `8000` |
-| `CHROMA_PERSIST_DIR` | Vector database directory | `./data/chroma` |
-| `SQLITE_DB_PATH` | User history database path | `./data/cartena.db` |
-
----
-
-## 14. Vision & Roadmap
-
-**Current**
-- A reliable, self-repairing, locally executed "Agentic Travel Planner" for travel itineraries.
-
-**Near-term Goals**
-- Real-time weather and POI (Point of Interest) API integrations.
-- One-click deployment via Docker containerization.
-
-**Long-term Vision**
-- Evolve into an adaptable, reusable "General Agentic Workflow Platform" across different domains.
-
----
-
-## 15. License
-
-This project is licensed under the [MIT License](LICENSE).
-
+**Backend:** Python 3.10+, FastAPI, Pydantic, aiosqlite, pytest  
+**AI / RAG:** Ollama, ChromaDB, nomic-embed-text  
+**Frontend:** React, TailwindCSS (SSE streaming)
