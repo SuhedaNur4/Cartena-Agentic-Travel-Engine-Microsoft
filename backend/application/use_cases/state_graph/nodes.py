@@ -18,20 +18,24 @@ Node catalogue:
 
 from __future__ import annotations
 
+import collections
 import logging
 import time
-from datetime import datetime
+from datetime import datetime, timezone
 
 from backend.application.ports.embedding_port import IEmbeddingClient
 from backend.application.ports.itinerary_repo_port import IItineraryRepository
 from backend.application.ports.llm_port import ILLMClient
 from backend.application.ports.online_adapter_port import IOnlineAdapter
+from backend.application.ports.poi_discovery_port import IPOIDiscovery
 from backend.application.ports.vector_store_port import IVectorStore
 from backend.application.use_cases.state_graph.state import TraceEvent, WorkflowState
 from backend.application.services.transport_research_service import (
     TransportResearchService,
 )
 from backend.application.services.route_leg_builder import RouteLegBuilder
+from backend.application.services.poi_search_service import POISearchService
+from backend.domain.models.poi import POISearchQuery
 from backend.domain.services import constraint_map as constraint_map_svc
 from backend.domain.services import itinerary_parser, prompt_builder
 from backend.domain.services.city import normalize_city
@@ -124,7 +128,7 @@ async def transport_research_node(
     state.record_trace(
         TraceEvent(
             node="transport_research",
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(timezone.utc),
             duration_ms=(time.monotonic() - t0) * 1000,
             metadata={
                 "legs_researched": len(transport_opts),
@@ -141,9 +145,11 @@ async def transport_research_node(
 async def planner_node(
     state: WorkflowState,
     online_adapters: list[IOnlineAdapter] | None = None,
+    poi_discovery: IPOIDiscovery | None = None,
 ) -> WorkflowState:
     """
     Resolves any available online context (weather, POI stubs).
+    Also runs Phase 3 POI Discovery for real-world venue candidates.
     Emits the first SSE stage event so the frontend shows progress immediately.
     Also stores city_transport_facts in state for generator_node prompt injection.
     """
@@ -168,12 +174,122 @@ async def planner_node(
         except Exception as exc:  # noqa: BLE001
             logger.warning("Online adapter failed (non-fatal): %s", exc)
 
+    # Phase 7B: Discover real POIs via POISearchService (with search expansion)
+    poi_count = 0
+    if poi_discovery and state.request and hasattr(state.request, "resolved_destinations"):
+        poi_service = POISearchService(provider=poi_discovery)
+
+        # Derive categories from user interests
+        _INTEREST_CATEGORY_MAP = {
+            "culture": ["culture"],
+            "history": ["culture"],
+            "food": ["food"],
+            "entertainment": ["nightlife", "culture"],
+            "nightlife": ["nightlife"],
+            "nature": ["nature"],
+            "shopping": ["shopping"],
+            "adventure": ["nature"],
+            "wellness": ["relaxation"],
+            "relaxation": ["relaxation"],
+        }
+        categories_set: set[str] = set()
+        for interest in (state.request.interests or []):
+            key = interest.value.lower() if hasattr(interest, "value") else str(interest).lower()
+            mapped = _INTEREST_CATEGORY_MAP.get(key)
+            if mapped:
+                categories_set.update(mapped)
+            else:
+                categories_set.add(key)
+        # Always include food and culture for solid itinerary grounding
+        categories_set.update(["food", "culture", "nature"])
+        categories = list(categories_set)
+
+        from backend.domain.services.poi_normalizer import POINormalizer
+        from backend.domain.models.bounding_box import BoundingBox
+        from backend.domain.services.poi_registry import POIRegistry
+        import dataclasses
+
+        normalizer = POINormalizer()
+        all_assigned_pois = []
+
+        for dest_name, canonical_place in state.request.resolved_destinations.items():
+            if canonical_place.is_verified and canonical_place.latitude and canonical_place.longitude:
+                try:
+                    from backend.domain.services.geographic_clustering import cluster_pois, assign_clusters_to_days
+                    
+                    query = POISearchQuery(
+                        location=canonical_place,
+                        categories=categories,
+                        intent_keywords=[],  # Intent expansion reserved for future (7C/7D)
+                    )
+                    raw_venues = await poi_service.find_venues(query)
+                    
+                    bbox = canonical_place.bbox or BoundingBox.from_center(
+                        canonical_place.latitude, canonical_place.longitude, radius_km=30.0
+                    )
+                    
+                    verified_pois = []
+                    for v in raw_venues:
+                        norm_p = normalizer.normalize(v, canonical_place)
+                        if normalizer.is_valid_for_destination(norm_p, canonical_place, bbox):
+                            verified_pois.append(norm_p)
+                            state.discovered_pois[norm_p.name] = v  # Keep original DiscoveredPOI mapped by name just in case
+                            poi_count += 1
+                        
+                    # Group by geography and assign to the days allocated for this destination
+                    clusters = cluster_pois(verified_pois)
+                    
+                    # Find which global days belong to this destination
+                    expected_mapping = state.constraints.get("expected_day_mapping", {})
+                    dest_days = [day_num for day_num, d_name in expected_mapping.items() if d_name.lower() in dest_name.lower() or dest_name.lower() in d_name.lower()]
+                    if not dest_days and state.request:
+                        if len(state.request.destinations) == 1 or len(state.request.resolved_destinations) == 1:
+                            dest_days = list(range(1, state.request.duration_days + 1))
+                    
+                    if dest_days:
+                        # assign_clusters_to_days returns dict mapping 1-indexed (1 to len(dest_days)) to POIs
+                        daily_clusters = assign_clusters_to_days(clusters, len(dest_days))
+                        for local_day_idx, cluster_pois_list in daily_clusters.items():
+                            global_day = dest_days[local_day_idx - 1]
+                            for p in cluster_pois_list:
+                                p_assigned = dataclasses.replace(p, day=global_day)
+                                all_assigned_pois.append(p_assigned)
+                            
+                except Exception as exc:
+                    logger.warning("POI Discovery failed (non-fatal) for %s: %s", dest_name, exc)
+
+        # Build the Registry and daily contexts
+        registry = POIRegistry(all_assigned_pois)
+        state.poi_registry = registry
+        
+        total_days = state.request.duration_days if state.request else 0
+        all_days = list(range(1, total_days + 1)) if total_days > 0 else (state.target_days or [1])
+        for day in all_days:
+            # Format Activities
+            act_descs = []
+            for p in registry.filter_activities(day):
+                desc = f" - {p.name} ({p.category})"
+                if p.formatted_address: desc += f", {p.formatted_address}"
+                act_descs.append(desc)
+            state.daily_poi_context[day] = act_descs
+            
+            # Format Dining
+            din_descs = []
+            for p in registry.filter_dining(day):
+                desc = f" - {p.name} ({p.category})"
+                if p.formatted_address: desc += f", {p.formatted_address}"
+                din_descs.append(desc)
+            state.daily_dining_context[day] = din_descs
+
     state.record_trace(
         TraceEvent(
             node="planner",
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(timezone.utc),
             duration_ms=(time.monotonic() - t0) * 1000,
-            metadata={"online_context_items": len(state.online_context)},
+            metadata={
+                "online_context_items": len(state.online_context),
+                "poi_context_items": len(state.poi_context),
+            },
         )
     )
     return state
@@ -196,7 +312,7 @@ async def constraint_node(state: WorkflowState) -> WorkflowState:
     state.record_trace(
         TraceEvent(
             node="constraint_analysis",
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(timezone.utc),
             duration_ms=(time.monotonic() - t0) * 1000,
             metadata={"budget_level": state.constraints.get("budget_level")},
         )
@@ -273,7 +389,7 @@ async def retriever_node(
     state.record_trace(
         TraceEvent(
             node="retriever",
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(timezone.utc),
             duration_ms=(time.monotonic() - t0) * 1000,
             metadata={"kb_chunks": len(unique_contents), "kb_miss": has_kb_miss},
         )
@@ -308,12 +424,16 @@ async def generator_node(
         request=state.request,
         rag_chunks=state.rag_chunks,
         online_context=state.online_context,
+        poi_context=state.poi_context,
+        daily_poi_context=state.daily_poi_context,
+        daily_dining_context=state.daily_dining_context,
         chunks_are_off_topic=state.kb_miss,
         city_transport_facts=state.city_transport_facts or [],
         day_to_city=(
             state.constraints.get("expected_day_mapping") if state.constraints else None
         ),
         target_days=target_days,
+        target_city=state.target_city,
         is_repair=(state.repair_attempts > 0),
     )
     logger.info("[PROMPT BUILD END]")
@@ -344,29 +464,33 @@ async def generator_node(
     expected_days_count = len(target_days) if target_days else state.request.duration_days
 
     try:
-        async for token in llm_client.stream(
-            state.system_prompt,
-            user_prompt,
-            expected_days=expected_days_count,
-        ):
-            if not first_token_received:
-                logger.info("[LLM FIRST TOKEN]")
-                first_token_received = True
+        async def consume_stream():
+            nonlocal full_response, first_token_received
+            async for token in llm_client.stream(
+                state.system_prompt,
+                user_prompt,
+                expected_days=expected_days_count,
+                repair_attempt=state.repair_attempts,
+            ):
+                if not first_token_received:
+                    logger.info("[LLM FIRST TOKEN]")
+                    first_token_received = True
 
-            full_response += token
-            state.emit({"type": "chunk", "content": token})
+                full_response += token
+                state.emit({"type": "chunk", "content": token})
 
-            if time.monotonic() - t0 > 600:
-                logger.error("Generation exceeded 600 seconds. Forcing timeout.")
-                raise TimeoutError("GENERATION_TIMEOUT")
-    except TimeoutError:
+        import asyncio
+        await asyncio.wait_for(consume_stream(), timeout=600.0)
+
+    except (TimeoutError, asyncio.TimeoutError):
+        logger.error("Generation exceeded 600 seconds. Forcing timeout.")
         state.emit(
             {
                 "type": "error",
                 "message": "GENERATION_TIMEOUT: The AI took too long to produce a valid itinerary.",
             }
         )
-        raise
+        raise TimeoutError("GENERATION_TIMEOUT")
 
     logger.info("[LLM END]")
     state.generated_text = full_response
@@ -374,7 +498,7 @@ async def generator_node(
     state.record_trace(
         TraceEvent(
             node="generator",
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(timezone.utc),
             duration_ms=(time.monotonic() - t0) * 1000,
             metadata={
                 "repair_attempt": state.repair_attempts,
@@ -405,35 +529,82 @@ async def parser_node(
         day_to_city = (
             state.constraints.get("expected_day_mapping") if state.constraints else None
         )
+
+        # Definitively fix DURATION_MISMATCH by truncating hallucinated extra days.
+        # During a targeted repair, target_days are the MISSING days only — so we
+        # expect the LLM to return exactly len(target_days) new day blocks.
+        # For a fresh generation pass (repair_attempts == 0), use the full expected count.
+        has_duration_mismatch_repair = (
+            state.repair_attempts > 0
+            and state.target_days
+            and state.violation_report
+            and any("[DURATION_MISMATCH]" in v for v in (state.violation_report.hard_violations or []))
+        )
+        if has_duration_mismatch_repair:
+            # Expect only the missing days from the LLM
+            expected_days = len(state.target_days)
+        elif state.repair_attempts > 0 and state.target_days:
+            expected_days = len(state.target_days)
+        else:
+            expected_days = state.constraints.get("expected_days") if state.constraints else state.request.duration_days
+
         parsed_itinerary = itinerary_parser.parse(
             raw_response=state.generated_text,
             trip_request=state.request,
             model_used=llm_client.model_name,
             day_to_city=day_to_city,
+            expected_days=expected_days,
         )
+            
+        if expected_days and len(parsed_itinerary.days) > expected_days:
+            logger.warning(f"Truncating {len(parsed_itinerary.days)} generated days to expected {expected_days} days.")
+            parsed_itinerary.days = parsed_itinerary.days[:expected_days]
+
 
         # Targeted Repair Merge: If we just repaired specific days, merge them into the original itinerary
         if state.repair_attempts > 0 and state.target_days and state.original_itinerary:
             merged_days = []
-            for d in range(1, state.request.duration_days + 1):
+            segment_expected_days = []
+            if getattr(state, "is_global_repair", False):
+                # For global repairs, we must merge into the full itinerary
+                segment_expected_days = list(range(1, state.request.duration_days + 1))
+            elif state.request and getattr(state.request, "allocations", None) and state.target_city:
+                current_day = 1
+                for city, days_count in state.request.allocations.items():
+                    if city == state.target_city:
+                        segment_expected_days = list(range(current_day, current_day + days_count))
+                        break
+                    current_day += days_count
+            
+            if not segment_expected_days:
+                segment_expected_days = list(range(1, state.request.duration_days + 1))
+                
+            for d in segment_expected_days:
                 if d in state.target_days:
-                    # Use newly generated day
                     new_day = next(
                         (nd for nd in parsed_itinerary.days if nd.day_number == d), None
                     )
+                    
+                    is_empty = False
                     if new_day:
+                        is_empty = (
+                            not new_day.morning.description.strip()
+                            and not new_day.afternoon.description.strip()
+                            and not new_day.evening.description.strip()
+                        )
+
+                    if new_day and not is_empty:
                         merged_days.append(new_day)
                     else:
-                        old_day = next(
-                            (
-                                od
-                                for od in state.original_itinerary.days
-                                if od.day_number == d
-                            ),
-                            None,
+                        # LLM was asked to fix this day but didn't return it (or returned an empty day).
+                        # Do NOT silently re-insert the original broken day — that
+                        # causes an infinite repair loop. Log a warning and skip it;
+                        # the validator will flag it again and drive the next attempt.
+                        logger.warning(
+                            "Repair targeted Day %d but LLM did not return a valid day block (empty=%s). "
+                            "Skipping re-insertion of broken original day to avoid infinite loop.",
+                            d, is_empty
                         )
-                        if old_day:
-                            merged_days.append(old_day)
                 else:
                     # Use previously valid day
                     old_day = next(
@@ -452,16 +623,35 @@ async def parser_node(
         state.itinerary = parsed_itinerary
     except Exception as exc:  # noqa: BLE001
         logger.error("Parser failed: %s", exc)
-        state.status = "failed"
+        from backend.domain.services.validator import ViolationReport
+        is_refusal = "refused to generate" in str(exc).lower() or "conversational refusal" in str(exc).lower()
+        if is_refusal:
+            repair_instruction = (
+                "You must immediately generate the structured itinerary for the requested destination. "
+                "Do NOT refuse, apologize, or output conversational commentary. "
+                "Start immediately with 'Day 1: ' (or the requested day) and output all required sections (Morning, Afternoon, Evening, Meals, Local Transport, Tips)."
+            )
+        else:
+            repair_instruction = (
+                "Formatting Error: Failed to parse the generated itinerary. "
+                "You MUST use EXACTLY the Markdown format requested in the prompt, starting with 'Day X:'. "
+                "Do not output JSON, and do not omit the required section headers (Morning:, Afternoon:, etc)."
+            )
+
+        state.violation_report = ViolationReport(
+            is_valid=False,
+            hard_violations=[repair_instruction]
+        )
+        state.status = "repair"
         state.error_message = f"Parser failure: {exc}"
-        state.emit({"type": "error", "message": state.error_message})
+        state.emit({"type": "stage", "name": "Parser Error - Initiating Syntax Repair"})
 
     logger.info("[PARSER END]")
 
     state.record_trace(
         TraceEvent(
             node="parser",
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(timezone.utc),
             duration_ms=(time.monotonic() - t0) * 1000,
             metadata={
                 "days_parsed": len(state.itinerary.days) if state.itinerary else 0,
@@ -496,7 +686,7 @@ async def optimize_node(state: WorkflowState) -> WorkflowState:
     state.record_trace(
         TraceEvent(
             node="optimizer",
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(timezone.utc),
             duration_ms=(time.monotonic() - t0) * 1000,
             metadata={},
         )
@@ -517,23 +707,33 @@ async def validator_node(state: WorkflowState) -> WorkflowState:
     logger.info("[VALIDATOR START]")
     state.enter_node("validator")
 
-    if state.itinerary is None:
-        # Parser already set status = "failed"; nothing to validate.
+    if state.itinerary is None or state.status == "repair":
+        # Parser already set status = "failed" or "repair"; nothing to validate.
         return state
         
     # Inject segment expected days for validation
-    if state.target_days:
-        if not state.constraints:
-            state.constraints = {}
-        state.constraints["expected_days"] = len(state.target_days)
+    expected_days = state.request.duration_days
+    if state.request and getattr(state.request, "allocations", None) and state.target_city:
+        for city, days_count in state.request.allocations.items():
+            if city == state.target_city:
+                expected_days = days_count
+                break
+
+    if not state.constraints:
+        state.constraints = {}
+    state.constraints["expected_days"] = expected_days
         
-    # Inject RAG chunks for POI Grounding and Cross-City check
     if state.constraints is not None:
         state.constraints["global_rag_chunks"] = state.rag_chunks
         # We need the filtered chunks used for THIS segment
         target = state.target_city.lower() if state.target_city else ""
         segment_chunks = [c for c in state.rag_chunks if target in c.lower()]
         state.constraints["segment_rag_chunks"] = segment_chunks
+        
+        # Inject POI data for validation
+        state.constraints["poi_context"] = state.poi_context
+        state.constraints["discovered_pois"] = state.discovered_pois
+        state.constraints["poi_registry"] = getattr(state, "poi_registry", None)
 
     report = ItineraryValidator.validate(
         itinerary=state.itinerary,
@@ -541,7 +741,7 @@ async def validator_node(state: WorkflowState) -> WorkflowState:
     )
     state.violation_report = report
 
-    if report.is_valid:
+    if not report.is_repairable:
         state.status = "success"
         # Propagate quality scores into the Itinerary model for persistence.
         state.itinerary.constraint_score = report.constraint_score
@@ -549,17 +749,82 @@ async def validator_node(state: WorkflowState) -> WorkflowState:
     else:
         state.status = "repair"
         logger.warning(
-            "Validation failed (attempt %d): %s",
+            "Validation failed (attempt %d): structural_hard=%s, user_constraint_hard=%s",
             state.repair_attempts + 1,
-            report.hard_violations,
+            report.structural_hard,
+            report.user_constraint_hard,
         )
 
     logger.info("[VALIDATOR END]")
 
+    # ── Observability: Record Structured Validation Telemetry ────────────────
+    from backend.core.logging import get_correlation_id
+    from backend.domain.models.violation_type import classify_violation
+    from backend.infrastructure.observability.metrics import (
+        ValidationMetric,
+        get_metrics_collector,
+    )
+
+    violations_by_type: dict[str, int] = collections.defaultdict(int)
+    violations_by_day: dict[str, int] = collections.defaultdict(int)
+    violations_by_city: dict[str, int] = collections.defaultdict(int)
+
+    for v in report.hard_violations + report.soft_warnings:
+        cat, v_day, v_city = classify_violation(v)
+        violations_by_type[cat.value] += 1
+        if v_day is not None:
+            violations_by_day[f"Day {v_day}"] += 1
+        if v_city is not None:
+            violations_by_city[v_city] += 1
+
+    attempt = getattr(state, "repair_attempts", 0) + 1
+    req_id = get_correlation_id() or getattr(state, "session_id", "unknown")
+
+    val_metric = ValidationMetric(
+        request_id=req_id,
+        attempt_number=attempt,
+        is_initial=(attempt == 1),
+        is_valid=report.is_valid,
+        is_repairable=report.is_repairable,
+        constraint_score=report.constraint_score,
+        quality_score=report.quality_score,
+        hard_block_count=len(report.hard_violations),
+        soft_warning_count=len(report.soft_warnings),
+        violations_by_type=dict(violations_by_type),
+        violations_by_day=dict(violations_by_day),
+        violations_by_city=dict(violations_by_city),
+        raw_hard_violations=report.hard_violations,
+        raw_soft_warnings=report.soft_warnings,
+    )
+    get_metrics_collector().record_validation(val_metric)
+
+    # ── Observability: Record Repair Progress Telemetry (if post-repair pass) ─
+    prev_violations = getattr(state, "_last_hard_violations_count", None)
+    prev_score = getattr(state, "_last_constraint_score", None)
+
+    if attempt > 1 and prev_violations is not None and prev_score is not None:
+        from backend.infrastructure.observability.metrics import RepairAttemptMetric
+        curr_violations = len(report.hard_violations)
+        repair_metric = RepairAttemptMetric(
+            request_id=req_id,
+            attempt_number=attempt - 1,
+            violations_before=prev_violations,
+            violations_after=curr_violations,
+            score_before=prev_score,
+            score_after=report.constraint_score,
+            is_recovered=(not report.is_repairable),
+            violations_reduced=max(0, prev_violations - curr_violations),
+            remaining_violations_by_type=dict(violations_by_type),
+        )
+        get_metrics_collector().record_repair(repair_metric)
+
+    state._last_hard_violations_count = len(report.hard_violations)
+    state._last_constraint_score = report.constraint_score
+
     state.record_trace(
         TraceEvent(
             node="validator",
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(timezone.utc),
             duration_ms=(time.monotonic() - t0) * 1000,
             metadata={
                 "is_valid": report.is_valid,
@@ -589,26 +854,44 @@ async def repair_node(state: WorkflowState) -> WorkflowState:
     state.original_itinerary = state.itinerary
 
     # Identify which days to repair
-    target_days = state.violation_report.target_days
-    duration_days = state.request.duration_days
+    target_days = getattr(state.violation_report, "target_days", []) if state.violation_report else []
+    
+    segment_expected_days = []
+    if state.request and getattr(state.request, "allocations", None) and state.target_city:
+        current_day = 1
+        for city, days_count in state.request.allocations.items():
+            if city == state.target_city:
+                segment_expected_days = list(range(current_day, current_day + days_count))
+                break
+            current_day += days_count
+            
+    if not segment_expected_days:
+        segment_expected_days = list(range(1, state.request.duration_days + 1))
+        
+    original_target_days = segment_expected_days
 
     # Also repair any missing days
     if state.itinerary:
         generated_days = [d.day_number for d in state.itinerary.days]
         missing_days = [
-            d for d in range(1, duration_days + 1) if d not in generated_days
+            d for d in original_target_days if d not in generated_days
         ]
         combined_targets = sorted(list(set(target_days + missing_days)))
     else:
-        combined_targets = list(range(1, duration_days + 1))
+        combined_targets = list(original_target_days)
 
     if not combined_targets:
-        combined_targets = list(range(1, duration_days + 1))
+        combined_targets = list(original_target_days)
 
     state.target_days = combined_targets
 
-    state.repair_prompt = state.violation_report.to_repair_prompt()
+    state.repair_prompt = (
+        state.violation_report.to_repair_prompt()
+        if (state.violation_report and hasattr(state.violation_report, "to_repair_prompt"))
+        else ""
+    )
     state.repair_attempts += 1
+    state.status = "running"
 
     logger.info("Repair loop iteration %d initiated.", state.repair_attempts)
     logger.info("[REPAIR END]")
@@ -616,7 +899,7 @@ async def repair_node(state: WorkflowState) -> WorkflowState:
     state.record_trace(
         TraceEvent(
             node="repair",
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(timezone.utc),
             duration_ms=(time.monotonic() - t0) * 1000,
             metadata={"repair_attempt": state.repair_attempts},
         )
@@ -651,6 +934,7 @@ async def finalize_node(
             new_day.day_number = target
 
         if new_day:
+            new_day.day_number = target
             for i, d in enumerate(state.original_itinerary.days):
                 if d.day_number == target:
                     state.original_itinerary.days[i] = new_day
@@ -693,7 +977,7 @@ async def finalize_node(
     state.record_trace(
         TraceEvent(
             node="finalize",
-            timestamp=datetime.utcnow(),
+            timestamp=datetime.now(timezone.utc),
             duration_ms=(time.monotonic() - t0) * 1000,
             metadata={"itinerary_id": itinerary_id},
         )

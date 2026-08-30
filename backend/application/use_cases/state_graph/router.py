@@ -49,10 +49,19 @@ def route_after_validator(state: WorkflowState) -> str:
         return "finalize"
 
     if state.status == "repair":
+        print(f"DEBUG: state.status is repair. state.repair_attempts={state.repair_attempts}, MAX={MAX_REPAIR_ATTEMPTS}")
         if state.repair_attempts < MAX_REPAIR_ATTEMPTS:
+            print("DEBUG: Returning repair")
             return "repair"
-        # Repair budget exhausted; fail gracefully.
-        return "failed"
+        # Repair budget exhausted
+        from backend.infrastructure.observability.metrics import get_metrics_collector
+        get_metrics_collector().record_repair_exhaustion(getattr(state, "session_id", "unknown"))
+
+        if not state.itinerary or not getattr(state.itinerary, "days", None):
+            print("DEBUG: Returning failed because no itinerary")
+            return "failed"  # Cannot accept gracefully if there's no data
+        print("DEBUG: Returning exhausted")
+        return "exhausted"  # Accept gracefully if it's just a validation flaw (e.g. duplicate)
 
     # Catch-all for unexpected states.
     return "failed"

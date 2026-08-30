@@ -62,7 +62,6 @@ def mock_dependencies():
     embedding_client = AsyncMock()
     embedding_client.embed.return_value = [0.1, 0.2]
     from backend.application.services.knowledge_service import KnowledgeService
-    from backend.infrastructure.knowledge_base.resolver import DestinationResolver
     mock_ks = AsyncMock(spec=KnowledgeService)
     mock_ks.get_context_for_destination.return_value = []
     
@@ -130,10 +129,11 @@ async def test_graph_repair_path(
     """
     mock_parse.return_value = mock_valid_itinerary
     
-    # Pass 1: Invalid. Pass 2: Valid
+    # Pass 1: Invalid (user_constraint_hard triggers repair). Pass 2: Valid. Global validation: Valid
     mock_validate.side_effect = [
-        ViolationReport(is_valid=False, hard_violations=["Budget exceeded"]),
-        ViolationReport(is_valid=True)
+        ViolationReport(is_valid=False, user_constraint_hard=["Budget exceeded"], hard_violations=["Budget exceeded"]),
+        ViolationReport(is_valid=True),
+        ViolationReport(is_valid=True),
     ]
 
     use_case = GenerateItineraryUseCase(**mock_dependencies)
@@ -174,6 +174,7 @@ async def test_graph_max_repairs_exhausted(
     # Always invalid
     mock_validate.return_value = ViolationReport(
         is_valid=False, 
+        user_constraint_hard=["Stubborn constraint violation"],
         hard_violations=["Stubborn constraint violation"]
     )
 
@@ -185,4 +186,4 @@ async def test_graph_max_repairs_exhausted(
     
     error_events = [e for e in events if e["type"] == "error"]
     assert len(error_events) > 0
-    assert "Validation failure" in error_events[0]["message"]
+    assert "validation failed" in error_events[0]["message"].lower()
