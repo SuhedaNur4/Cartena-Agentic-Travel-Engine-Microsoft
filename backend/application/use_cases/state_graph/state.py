@@ -19,7 +19,7 @@ from __future__ import annotations
 import uuid
 import logging
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any
 
 from backend.domain.models.trip_request import BudgetLevel
@@ -32,7 +32,7 @@ if TYPE_CHECKING:
 
 logger = logging.getLogger(__name__)
 
-MAX_REPAIR_ATTEMPTS: int = 1
+MAX_REPAIR_ATTEMPTS: int = 3
 
 
 @dataclass
@@ -40,7 +40,7 @@ class TraceEvent:
     """Lightweight event record emitted by each node as it executes."""
 
     node: str
-    timestamp: datetime = field(default_factory=datetime.utcnow)
+    timestamp: datetime = field(default_factory=lambda: datetime.now(timezone.utc))
     duration_ms: float = 0.0
     metadata: dict[str, Any] = field(default_factory=dict)
 
@@ -61,10 +61,15 @@ class WorkflowState:
 
     # ── Context gathered during pipeline ──────────────────────────────────────
     online_context: list[str] = field(default_factory=list)
+    poi_context: list[str] = field(default_factory=list)
+    daily_poi_context: dict[int, list[str]] = field(default_factory=dict)
+    daily_dining_context: dict[int, list[str]] = field(default_factory=dict) # NEW
+    poi_registry: Any = None # Holds POIRegistry instance
     rag_chunks: list[str] = field(default_factory=list)
     constraints: dict[str, Any] = field(default_factory=dict)
     kb_miss: bool = False
     registry_context: dict[str, Any] = field(default_factory=dict)
+    discovered_pois: dict[str, Any] = field(default_factory=dict)  # Maps normalized name -> DiscoveredPOI
 
     # ── LLM generation ─────────────────────────────────────────────────────────
     system_prompt: str = ""
@@ -98,6 +103,7 @@ class WorkflowState:
     )  # Days targeted for partial replan / segmented generation
     target_city: str = ""  # The specific city being generated in the current segment
     user_replan_reason: str = ""  # Reason provided by user for partial replan
+    is_global_repair: bool = False  # True when performing global repair post-merge
     itinerary_id: str = ""  # ID assigned after persistence
 
     # ── Final status ───────────────────────────────────────────────────────────

@@ -30,13 +30,31 @@ async def resolver_node(
     first_lat = None
     first_lon = None
 
+    if not hasattr(state, "constraints") or state.constraints is None:
+        state.constraints = {}
+    state.constraints["city_coordinates"] = {}
+
     for dest_name in state.request.destinations:
-        ctx = await resolver.resolve(dest_name)
-        if ctx:
-            contexts.append(ctx.grounding_text)
-            if first_lat is None:
-                first_lat = ctx.lat
-                first_lon = ctx.lon
+        if hasattr(state.request, "resolved_destinations") and dest_name in state.request.resolved_destinations:
+            canonical = state.request.resolved_destinations[dest_name]
+            if canonical.is_verified:
+                grounding_text = f"Destination: {canonical.display_name}. Coordinates: {canonical.latitude}, {canonical.longitude}."
+                contexts.append(grounding_text)
+                if canonical.latitude is not None and canonical.longitude is not None:
+                    state.constraints["city_coordinates"][dest_name.lower()] = (canonical.latitude, canonical.longitude)
+                if first_lat is None:
+                    first_lat = canonical.latitude
+                    first_lon = canonical.longitude
+        else:
+            # Fallback for tests or missing integration
+            ctx = await resolver.resolve(dest_name)
+            if ctx:
+                contexts.append(ctx.grounding_text)
+                if ctx.lat is not None and ctx.lon is not None:
+                    state.constraints["city_coordinates"][dest_name.lower()] = (ctx.lat, ctx.lon)
+                if first_lat is None:
+                    first_lat = ctx.lat
+                    first_lon = ctx.lon
 
     if contexts:
         # Join multiple destination contexts if it's a multi-city trip

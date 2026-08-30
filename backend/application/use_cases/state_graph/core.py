@@ -34,6 +34,7 @@ Graph topology:
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 from typing import Any, AsyncIterator
 
 from backend.application.ports.embedding_port import IEmbeddingClient
@@ -41,6 +42,8 @@ from backend.application.ports.itinerary_repo_port import IItineraryRepository
 from backend.application.ports.llm_port import ILLMClient
 from backend.application.ports.online_adapter_port import IOnlineAdapter
 from backend.application.ports.vector_store_port import IVectorStore
+import copy
+from backend.domain.services.validator import ItineraryValidator
 from backend.application.use_cases.state_graph.nodes import (
     constraint_node,
     finalize_node,
@@ -91,12 +94,14 @@ class StateGraphEngine:
         trace_repo: Any | None = None,
         knowledge_service: Any | None = None,
         registry_resolver: Any | None = None,
+        poi_discovery: Any | None = None,
         transport_service: Any | None = None,
         route_leg_builder: Any | None = None,
     ) -> None:
         self._llm = llm_client
         self._knowledge_service = knowledge_service
         self._registry_resolver = registry_resolver
+        self._poi_discovery = poi_discovery
         self._transport_service = transport_service
         self._route_leg_builder = route_leg_builder
         self._embeddings = embedding_client
@@ -146,10 +151,11 @@ class StateGraphEngine:
             while state.sse_events:
                 yield state.sse_events.pop(0)
 
-        async def save_checkpoint(next_node: str) -> None:
+        async def save_checkpoint(next_node: str, status: str = "RUNNING") -> None:
             """Save the current state with the node to resume from on next run."""
             if self._checkpoint_repo:
                 state.resume_from_node = next_node
+                state.workflow_status = status
                 await self._checkpoint_repo.save(state.workflow_id, state)
 
         # Record if this run was resumed (for trace metadata)
@@ -199,9 +205,9 @@ class StateGraphEngine:
             trace = WorkflowTrace(
                 workflow_id=state.workflow_id,
                 start_time=(
-                    domain_events[0].timestamp if domain_events else datetime.utcnow()
+                    domain_events[0].timestamp if domain_events else datetime.now(timezone.utc)
                 ),
-                end_time=datetime.utcnow(),
+                end_time=datetime.now(timezone.utc),
                 events=domain_events,
                 final_status=final_status,
                 total_duration_ms=total_duration,
@@ -248,7 +254,11 @@ class StateGraphEngine:
             if skip and state.resume_from_node == "planner":
                 skip = False
             if not skip:
-                state = await planner_node(state, self._online_adapters)
+                state = await planner_node(
+                    state, 
+                    online_adapters=self._online_adapters, 
+                    poi_discovery=self._poi_discovery
+                )
                 await save_checkpoint("retriever")
                 async for event in drain():
                     yield event
@@ -268,12 +278,37 @@ class StateGraphEngine:
 
             # 1. Build city-scoped segments
             segments = []
-            if state.request and getattr(state.request, "allocations", None):
+            if state.planning_mode == "PARTIAL" and state.target_days:
+                target_day = state.target_days[0]
+                target_city = None
+                if state.original_itinerary and state.original_itinerary.days:
+                    for d in state.original_itinerary.days:
+                        if d.day_number == target_day and d.city:
+                            target_city = d.city
+                            break
+                if not target_city and state.request and getattr(state.request, "allocations", None):
+                    curr = 1
+                    for c, cnt in state.request.allocations.items():
+                        if curr <= target_day < curr + cnt:
+                            target_city = c
+                            break
+                        curr += cnt
+                if not target_city and state.request and state.request.destinations:
+                    target_city = state.request.destinations[0]
+
+                segments = [{"city": target_city or "City", "days": state.target_days}]
+            elif state.request and getattr(state.request, "allocations", None):
+                alloc_sum = sum(state.request.allocations.values())
+                if alloc_sum > 0 and state.request.duration_days != alloc_sum:
+                    import dataclasses
+                    state.request = dataclasses.replace(state.request, duration_days=alloc_sum)
+
                 current_day = 1
                 for city, days_count in state.request.allocations.items():
-                    segment_days = list(range(current_day, current_day + days_count))
-                    segments.append({"city": city, "days": segment_days})
-                    current_day += days_count
+                    if days_count > 0:
+                        segment_days = list(range(current_day, current_day + days_count))
+                        segments.append({"city": city, "days": segment_days})
+                        current_day += days_count
             else:
                 # Fallback if no allocations
                 segments = [{"city": d, "days": []} for d in (state.request.destinations if state.request else [])]
@@ -319,17 +354,33 @@ class StateGraphEngine:
                         generator_task = asyncio.create_task(
                             generator_node(state, self._llm)
                         )
-                        while not generator_task.done():
-                            async for event in drain():
-                                yield event
-                            await asyncio.sleep(0.05)
+                        try:
+                            while not generator_task.done():
+                                async for event in drain():
+                                    yield event
+                                await asyncio.sleep(0.05)
 
-                        state = generator_task.result()
+                            state = generator_task.result()
+                        except (asyncio.CancelledError, GeneratorExit):
+                            if not generator_task.done():
+                                generator_task.cancel()
+                                try:
+                                    await generator_task
+                                except (asyncio.CancelledError, Exception):
+                                    pass
+                            raise
+                        finally:
+                            if not generator_task.done():
+                                generator_task.cancel()
+
                         logger.info(
                             f"[STAGE] Generating itinerary ({city}) | [Latency] {(time.time() - t0)*1000:.0f} ms"
                         )
                         async for event in drain():
                             yield event
+                        
+                        # Clear repair_prompt so it doesn't trigger again unless validator sets it
+                        state.repair_prompt = None
 
                         await save_checkpoint("parser")
 
@@ -388,6 +439,14 @@ class StateGraphEngine:
                         await _save_trace("FAILED")
                         return
                     
+                    if next_after_validator == "exhausted":
+                        logger.warning(f"Accepting itinerary for {city} despite validation failures due to repair exhaustion.")
+                        state.emit({
+                            "type": "stage", 
+                            "name": f"Repair Exhausted - Proceeding with imperfect itinerary for {city}"
+                        })
+                        break
+                    
                     if next_after_validator == "finalize":
                         # Break out of repair loop, segment successful
                         break
@@ -401,7 +460,8 @@ class StateGraphEngine:
                         ):
                             state.workflow_status = "WAITING_HUMAN"
                             # Resume from constraint_analysis because human resolution updates inputs
-                            await save_checkpoint("constraint_analysis")
+                            await save_checkpoint("constraint_analysis", status="WAITING_HUMAN")
+                            state.violation_report.severity = "ERROR"
                             logger.warning(
                                 "HITL triggered for %s. Suspending workflow %s.", city, state.workflow_id
                             )
@@ -429,15 +489,12 @@ class StateGraphEngine:
                         state.repair_attempts,
                         city
                     )
-                    yield {
-                        "type": "error",
-                        "message": (
-                            f"Generation failure: Could not produce a valid itinerary for {city} after "
-                            f"{state.repair_attempts} repair attempt(s). Please try again."
-                        ),
-                    }
-                    await _save_trace("FAILED")
-                    return
+                    logger.warning(f"Accepting itinerary for {city} despite validation failures due to repair exhaustion.")
+                    state.emit({
+                        "type": "stage", 
+                        "name": f"Repair Exhausted - Proceeding with imperfect itinerary for {city}"
+                    })
+                    break
 
                 # Segment loop completed successfully, merge it
                 if state.itinerary and state.itinerary.days:
@@ -446,11 +503,71 @@ class StateGraphEngine:
             # All segments completed
             state.itinerary = merged_itinerary
             
+            if state.planning_mode != "PARTIAL":
+                state.is_global_repair = True
+                
+                # Reset expected_days to the full trip duration for global validation
+                if state.constraints:
+                    state.constraints["expected_days"] = state.request.duration_days
+                
+                global_repair_attempts = 0
+                while global_repair_attempts < state.max_repairs:
+                    vr = ItineraryValidator.validate(state.itinerary, state.constraints)
+                    if vr.is_valid:
+                        break
+                    
+                    logger.warning("Global validation failed: %s", " | ".join(vr.hard_violations))
+                    state.violation_report = vr
+                    state.status = "repair"
+                    state.original_itinerary = copy.deepcopy(state.itinerary)
+                    
+                    # Determine which city needs to be repaired based on target_days
+                    affected_city = None
+                    if vr.target_days:
+                        for d in state.itinerary.days:
+                            if d.day_number in vr.target_days:
+                                affected_city = getattr(d, "city", None)
+                                if affected_city:
+                                    break
+                    if affected_city:
+                        state.target_city = affected_city
+                        
+                    state.repair_attempts = 0 # reset for the segment generator
+                    state = await repair_node(state)
+                    await save_checkpoint("generator")
+                    
+                    # Drain events from repair_node
+                    async for event in drain():
+                        yield event
+                        
+                    state = await generator_node(state, self._llm)
+                    
+                    async for event in drain():
+                        yield event
+                        
+                    state = await parser_node(state, self._llm)
+                    
+                    async for event in drain():
+                        yield event
+                    
+                    if not getattr(state, "itinerary", None) or state.status == "failed":
+                        # Cannot continue if parser failed completely
+                        vr.is_valid = False
+                        break 
+                        
+                    global_repair_attempts += 1
+                    
+                if global_repair_attempts >= state.max_repairs and not vr.is_valid:
+                    error_msg = "Global validation failed after MAX_REPAIR_ATTEMPTS. Violations: " + " | ".join(vr.hard_violations)
+                    yield {"type": "error", "message": error_msg}
+                    await _save_trace("FAILED")
+                    return
+            
             # Finalize node for global save
             await save_checkpoint("finalize")
             state = await finalize_node(state, self._repo)
             # Clear resume node on completion so it doesn't resume again
-            await save_checkpoint("")
+            await save_checkpoint("", status="COMPLETED")
             async for event in drain():
                 yield event
             await _save_trace("SUCCESS")
