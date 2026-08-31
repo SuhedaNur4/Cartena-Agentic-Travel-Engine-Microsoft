@@ -104,6 +104,7 @@ class OverpassPOIAdapter(IPOIDiscovery):
         "https://overpass.kumi.systems/api/interpreter",
         "https://lz4.overpass-api.de/api/interpreter",
         "https://overpass.private.coffee/api/interpreter",
+        "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
     ]
 
     # Cache dead/failed endpoints for 60 seconds to avoid repeating slow timeouts

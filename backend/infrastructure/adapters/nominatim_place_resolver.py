@@ -10,11 +10,41 @@ from backend.domain.models.bounding_box import BoundingBox
 
 logger = logging.getLogger(__name__)
 
+KNOWN_DESTINATION_ALIASES = {
+    "kas": "Kaş, Antalya, Türkiye",
+    "kaş": "Kaş, Antalya, Türkiye",
+    "alacati": "Alaçatı, Çeşme, İzmir, Türkiye",
+    "alaçatı": "Alaçatı, Çeşme, İzmir, Türkiye",
+    "cesme": "Çeşme, İzmir, Türkiye",
+    "çeşme": "Çeşme, İzmir, Türkiye",
+    "fethiye": "Fethiye, Muğla, Türkiye",
+    "bodrum": "Bodrum, Muğla, Türkiye",
+    "marmaris": "Marmaris, Muğla, Türkiye",
+    "kemer": "Kemer, Antalya, Türkiye",
+    "cappadocia": "Göreme, Nevşehir, Türkiye",
+    "kapadokya": "Göreme, Nevşehir, Türkiye",
+    "pamukkale": "Pamukkale, Denizli, Türkiye",
+    "alanya": "Alanya, Antalya, Türkiye",
+    "side": "Side, Manavgat, Antalya, Türkiye",
+    "didim": "Didim, Aydın, Türkiye",
+    "kusadasi": "Kuşadası, Aydın, Türkiye",
+    "kuşadası": "Kuşadası, Aydın, Türkiye",
+    "datca": "Datça, Muğla, Türkiye",
+    "datça": "Datça, Muğla, Türkiye",
+    "istanbul": "Istanbul, Türkiye",
+    "ıstanbul": "Istanbul, Türkiye",
+    "rome": "Rome, Lazio, Italy",
+    "roma": "Rome, Lazio, Italy",
+    "paris": "Paris, Île-de-France, France",
+    "tokyo": "Tokyo, Japan",
+    "berlin": "Berlin, Germany",
+}
+
 class NominatimPlaceResolver(IPlaceResolver):
     """
-    Nominatim-based Place Resolver with SQLite caching.
+    Nominatim-based Place Resolver with SQLite caching and geographic safety.
     """
-    def __init__(self, db_path: str = "backend/data/place_resolution_cache.sqlite", timeout: float = 2.5):
+    def __init__(self, db_path: str = "backend/data/place_resolution_cache.sqlite", timeout: float = 4.0):
         self.db_path = db_path
         self._init_db()
         self._client = httpx.AsyncClient(
@@ -39,7 +69,9 @@ class NominatimPlaceResolver(IPlaceResolver):
 
     async def _fetch_from_api(self, normalized_query: str, original_query: str) -> CanonicalPlace:
         try:
-            url = f"https://nominatim.openstreetmap.org/search?format=json&q={urllib.parse.quote(normalized_query)}&limit=1&addressdetails=1"
+            # Use canonical alias if available for ambiguous destination names
+            search_query = KNOWN_DESTINATION_ALIASES.get(normalized_query, normalized_query)
+            url = f"https://nominatim.openstreetmap.org/search?format=json&q={urllib.parse.quote(search_query)}&limit=1&addressdetails=1"
             response = await self._client.get(url)
             response.raise_for_status()
             data = response.json()
