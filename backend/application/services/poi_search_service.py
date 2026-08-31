@@ -86,16 +86,49 @@ class POISearchService:
                         )
                     break # Stop expanding for this category
             
-            if cat_final_results:
-                all_final_results.extend(cat_final_results)
-            else:
-                logger.warning(
-                    "POISearchService: no venues found for category '%s' in %s after %d expansion steps",
-                    category,
-                    query.location.name,
-                    len(self.EXPANSION_LADDER),
-                )
+        # Merge canonical high-fidelity POIs if available for this destination
+        try:
+            import json
+            from pathlib import Path
+            seed_file = Path("backend/data/canonical_pois.json")
+            if seed_file.exists():
+                import unicodedata
+                dest_raw = query.location.name.lower()
+                dest_clean = "".join([c for c in unicodedata.normalize("NFKD", dest_raw) if not unicodedata.combining(c)])
                 
+                canonical_items = []
+                for key, items in seed_data.items():
+                    if key in dest_raw or key in dest_clean or any(part.strip() == key for part in dest_raw.split(",")):
+                        canonical_items.extend(items)
+                        break
+
+                existing_names = {p.name.lower() for p in all_final_results}
+                for item in canonical_items:
+                    if item["name"].lower() not in existing_names:
+                        poi = DiscoveredPOI(
+                            id=f"canonical:{dest_key}/{item['name'].lower().replace(' ', '_')}",
+                            provider="canonical_osm",
+                            name=item["name"],
+                            category=item.get("category", "attraction"),
+                            latitude=float(item["latitude"]),
+                            longitude=float(item["longitude"]),
+                            address=None,
+                            rating=None,
+                            review_count=None,
+                            price_level=None,
+                            opening_hours=None,
+                            description=f"Verified canonical entity in {query.location.name}",
+                            canonical_place=query.location,
+                            city=item.get("city", query.location.name),
+                            district=None,
+                            country_code=None,
+                            business_status="operational"
+                        )
+                        all_final_results.append(poi)
+                        existing_names.add(item["name"].lower())
+        except Exception as exc:
+            logger.debug("Canonical seed lookup: %s", exc)
+
         return all_final_results
 
     # ── Private ──────────────────────────────────────────────────────────────

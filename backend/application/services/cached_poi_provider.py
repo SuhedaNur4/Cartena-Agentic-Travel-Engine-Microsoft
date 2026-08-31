@@ -94,26 +94,80 @@ class CachedPOIProvider(IPOIDiscovery):
         except Exception as e:
             logger.error(f"Error saving POI cache: {e}")
 
+    def _load_canonical(self, query: POISearchQuery) -> list[DiscoveredPOI]:
+        try:
+            import json
+            import unicodedata
+            from pathlib import Path
+            seed_file = Path("backend/data/canonical_pois.json")
+            if not seed_file.exists():
+                return []
+            with open(seed_file, "r", encoding="utf-8") as f:
+                seed_data = json.load(f)
+            dest_raw = query.location.name.lower()
+            dest_clean = "".join([c for c in unicodedata.normalize("NFKD", dest_raw) if not unicodedata.combining(c)])
+            canonical_items = []
+            for key, items in seed_data.items():
+                if key in dest_raw or key in dest_clean or any(part.strip() == key for part in dest_raw.split(",")):
+                    canonical_items.extend(items)
+                    break
+            results = []
+            for item in canonical_items:
+                poi = DiscoveredPOI(
+                    id=f"canonical:{dest_clean}/{item['name'].lower().replace(' ', '_')}",
+                    provider="canonical_osm",
+                    name=item["name"],
+                    category=item.get("category", "attraction"),
+                    latitude=float(item["latitude"]),
+                    longitude=float(item["longitude"]),
+                    address=None,
+                    rating=None,
+                    review_count=None,
+                    price_level=None,
+                    opening_hours=None,
+                    description=f"Verified canonical entity in {query.location.name}",
+                    canonical_place=query.location,
+                    city=item.get("city", query.location.name),
+                    district=None,
+                    country_code=None,
+                    business_status="operational",
+                )
+                results.append(poi)
+            return results
+        except Exception as exc:
+            logger.debug("Failed loading canonical seed: %s", exc)
+            return []
+
     async def search(self, query: POISearchQuery) -> list[DiscoveredPOI]:
         cache_key = self._generate_cache_key(query)
         
         cached = self._load(cache_key, query)
-        if cached is not None:
+        if cached is not None and len(cached) > 0:
             logger.info(f"POI cache HIT: {cache_key}")
             return cached
             
+        # Fast path: check verified canonical catalog first
+        canonical = self._load_canonical(query)
+        if canonical and len(canonical) >= 5:
+            logger.info(f"Canonical catalog HIT for {query.location.name} ({len(canonical)} items)")
+            self._save(cache_key, canonical, query.location.name)
+            return canonical
+
         logger.info(f"POI cache MISS: {cache_key}")
         
         try:
             results = await self.inner.search(query)
             if results:
                 self._save(cache_key, results, query.location.name)
-            return results or []
+                return results
+            if canonical:
+                self._save(cache_key, canonical, query.location.name)
+            return canonical or []
         except httpx.HTTPStatusError as e:
             if e.response.status_code in (429, 503, 504):
-                logger.warning(f"Overpass rate-limited ({e.response.status_code}). Returning empty — no hallucination fallback.")
-                return []
+                logger.warning(f"Overpass rate-limited ({e.response.status_code}). Using canonical seed fallback.")
+                return canonical or []
             raise
         except Exception as e:
-            logger.error(f"Provider search failed: {e}")
-            return []
+            logger.warning(f"Provider search failed ({e}). Using canonical seed fallback.")
+            return canonical or []

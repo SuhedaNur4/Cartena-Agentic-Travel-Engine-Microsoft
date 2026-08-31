@@ -18,7 +18,12 @@ from backend.core.container import Container
 
 
 def _get_container(request: Request) -> Container:
-    return request.app.state.container
+    if hasattr(request.app.state, "container") and request.app.state.container is not None:
+        return request.app.state.container
+    from backend.core.container import build_container
+    container = build_container()
+    request.app.state.container = container
+    return container
 
 
 def get_generate_use_case(request: Request) -> GenerateItineraryUseCase:

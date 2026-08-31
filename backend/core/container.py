@@ -262,3 +262,11 @@ def build(settings: Settings) -> Container:
         resume_workflow=resume_workflow_uc,
         visited_place_repo=visited_place_repo,
     )
+
+
+def build_container(settings: Settings | None = None) -> Container:
+    """Convenience factory function that defaults to global application settings."""
+    if settings is None:
+        from backend.core.config import get_settings
+        settings = get_settings()
+    return build(settings)
