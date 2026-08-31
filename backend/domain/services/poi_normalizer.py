@@ -20,12 +20,12 @@ class NormalizedPOI:
     sub_category: str    # "activity" | "dining"
     latitude: float
     longitude: float
-    province: str | None
-    city: str | None
-    district: str | None
-    formatted_address: str | None
-    canonical_place_id: str
-    business_status: str
+    province: str | None = None
+    city: str | None = None
+    district: str | None = None
+    formatted_address: str | None = None
+    canonical_place_id: str = ""
+    business_status: str = "OPERATIONAL"
     day: int | None = None  # To be set later during allocation
 
 class POINormalizer:
