@@ -20,7 +20,7 @@ A 1-minute demonstration of Cartena's AI-powered travel planning workflow,
 including itinerary generation, map visualization, weather-aware planning,
 and itinerary validation.
 
-<video src="./asset/demo/Microsoft%20Project%20Cartena-ai-generate.mp4" controls width="800"></video>
+[▶️ Watch the Application Demo](./asset/demo/Microsoft%20Project%20Cartena-ai-generate.mp4)
 
 
 ### At a Glance
