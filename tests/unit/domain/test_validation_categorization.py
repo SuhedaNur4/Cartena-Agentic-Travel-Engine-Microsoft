@@ -92,7 +92,8 @@ def test_poi_soft_never_triggers_repair():
     # Verify in-place sanitization
     assert itinerary.days[0].morning.location == ""
     assert itinerary.days[0].morning.is_verified is False
-    assert "Local café" in itinerary.days[0].meals.breakfast or "Traditional" in itinerary.days[0].meals.breakfast
+    assert itinerary.days[0].meals.breakfast_venue == ""
+    assert "Local café" not in itinerary.days[0].meals.breakfast
 
 def test_duplicate_dining_soft_sanitization_never_triggers_repair():
     itinerary = _create_sample_itinerary(num_days=3)
@@ -106,5 +107,6 @@ def test_duplicate_dining_soft_sanitization_never_triggers_repair():
     assert not report.is_repairable
     assert len(report.structural_hard) == 0
     assert len(report.user_constraint_hard) == 0
-    # Day 2 dinner should be sanitized in-place
-    assert "Local restaurant" in itinerary.days[1].meals.dinner or "Traditional" in itinerary.days[1].meals.dinner
+    # Day 2 dinner duplicate must not invent fake fallback names
+    assert "Local restaurant" not in itinerary.days[1].meals.dinner
+    assert itinerary.days[1].meals.dinner_venue == ""
