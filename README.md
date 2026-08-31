@@ -22,6 +22,11 @@ and itinerary validation.
 
 [▶️ Watch the Application Demo](./asset/demo/Microsoft%20Project%20Cartena-ai-generate.mp4)
 
+compressed vers:
+
+https://github.com/user-attachments/assets/43c03939-6340-4fed-91d9-569de65db7f4
+
+
 
 ### At a Glance
 
