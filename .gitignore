@@ -15,9 +15,14 @@
 *.sqlite3
 *.sqlite-*
 *.sqlite3-*
+**/*.sqlite
+**/*.sqlite3
+**/*.db
 test_place_resolution.sqlite
-data/
-backend/data/
+/data/
+backend/data/*.sqlite
+backend/data/*.sqlite3
+backend/data/*.db
 .checkpoints/
 .traces/
 storage/
