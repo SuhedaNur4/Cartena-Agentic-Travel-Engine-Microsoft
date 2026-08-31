@@ -29,31 +29,42 @@ class OverpassPOIAdapter(IPOIDiscovery):
     Free, no API key required, with strict grounding filters against generic busts and fast food.
     """
     
-    # Map generic Cartena categories to OSM key-value pairs (filtered for visitable POIs)
+    # Map generic Cartena categories to OSM key-value pairs (filtered for visitable POIs across nodes & ways)
     CATEGORY_MAPPING = {
         "culture": [
             'node["tourism"="museum"]',
+            'way["tourism"="museum"]',
             'node["tourism"="gallery"]',
+            'way["tourism"="gallery"]',
             'node["historic"="castle"]',
-            'node["historic"="archaeological_site"]',
-            'node["historic"="ruins"]',
-            'node["historic"="monastery"]',
+            'way["historic"="castle"]',
+            'node["tourism"="attraction"]',
+            'way["tourism"="attraction"]',
         ],
         "history": [
             'node["historic"="castle"]',
-            'node["historic"="archaeological_site"]',
+            'way["historic"="castle"]',
+            'node["historic"="monument"]',
+            'way["historic"="monument"]',
             'node["historic"="ruins"]',
-            'node["historic"="fort"]',
             'node["tourism"="museum"]',
+            'way["tourism"="museum"]',
         ],
         "architecture": [
             'node["historic"="castle"]',
+            'way["historic"="castle"]',
             'node["historic"="building"]',
+            'way["historic"="building"]',
             'node["tourism"="viewpoint"]',
+            'node["tourism"="attraction"]',
+            'way["tourism"="attraction"]',
         ],
         "art": [
             'node["tourism"="museum"]',
+            'way["tourism"="museum"]',
             'node["tourism"="gallery"]',
+            'way["tourism"="gallery"]',
+            'node["amenity"="arts_centre"]',
         ],
         "food": [
             'node["amenity"="restaurant"]',
@@ -61,20 +72,23 @@ class OverpassPOIAdapter(IPOIDiscovery):
         ],
         "nature": [
             'node["leisure"="park"]',
+            'way["leisure"="park"]',
             'node["leisure"="garden"]',
-            'node["leisure"="nature_reserve"]',
+            'way["leisure"="garden"]',
             'node["natural"="beach"]',
-            'node["waterway"="waterfall"]',
             'node["natural"="peak"]',
         ],
         "relaxation": [
             'node["leisure"="spa"]',
             'node["amenity"="public_bath"]',
             'node["natural"="beach"]',
+            'node["leisure"="garden"]',
+            'way["leisure"="garden"]',
         ],
         "adventure": [
             'node["leisure"="marina"]',
             'node["tourism"="theme_park"]',
+            'node["tourism"="viewpoint"]',
         ],
         "nightlife": [
             'node["amenity"="nightclub"]',
@@ -82,20 +96,20 @@ class OverpassPOIAdapter(IPOIDiscovery):
             'node["amenity"="pub"]',
         ],
         "shopping": [
-            'node["shop"]',
+            'node["shop"="department_store"]',
             'node["amenity"="marketplace"]',
         ],
         # Specific subcategories
         "cafe": ['node["amenity"="cafe"]'],
         "restaurant": ['node["amenity"="restaurant"]'],
-        "museum": ['node["tourism"="museum"]'],
-        "park": ['node["leisure"="park"]'],
-        "garden": ['node["leisure"="garden"]'],
+        "museum": ['node["tourism"="museum"]', 'way["tourism"="museum"]'],
+        "park": ['node["leisure"="park"]', 'way["leisure"="park"]'],
+        "garden": ['node["leisure"="garden"]', 'way["leisure"="garden"]'],
         "club": ['node["amenity"="nightclub"]'],
         "bar": ['node["amenity"="bar"]', 'node["amenity"="pub"]'],
-        "monument": ['node["historic"="castle"]', 'node["historic"="archaeological_site"]', 'node["historic"="ruins"]'],
-        "historical": ['node["historic"="castle"]', 'node["historic"="archaeological_site"]', 'node["historic"="ruins"]'],
-        "attraction": ['node["tourism"="attraction"]', 'node["tourism"="viewpoint"]'],
+        "monument": ['node["historic"="castle"]', 'way["historic"="castle"]', 'node["historic"="monument"]'],
+        "historical": ['node["historic"="castle"]', 'way["historic"="castle"]', 'node["historic"="monument"]'],
+        "attraction": ['node["tourism"="attraction"]', 'way["tourism"="attraction"]'],
         "spa": ['node["leisure"="spa"]', 'node["amenity"="public_bath"]'],
     }
 
@@ -118,7 +132,7 @@ class OverpassPOIAdapter(IPOIDiscovery):
             timeout=timeout
         )
 
-    def _build_query(self, lat: float, lon: float, categories: list[str], radius_meters: int = 4000) -> str:
+    def _build_query(self, lat: float, lon: float, categories: list[str], radius_meters: int = 5000) -> str:
         """
         Builds an Overpass QL query to search for categories within a radius.
         """
@@ -141,11 +155,11 @@ class OverpassPOIAdapter(IPOIDiscovery):
         statements_str = "\n".join(statements)
         
         return f"""
-        [out:json][timeout:10];
+        [out:json][timeout:12];
         (
         {statements_str}
         );
-        out body 35;
+        out center 50;
         """
 
     async def search(self, query: POISearchQuery) -> list[DiscoveredPOI]:
@@ -166,7 +180,7 @@ class OverpassPOIAdapter(IPOIDiscovery):
             normalized = cat.lower()
             tags = self.CATEGORY_MAPPING.get(normalized, [])
             for tag in tags:
-                clean_tag = tag.replace('node["', '').replace('"]', '').replace('"="', '=')
+                clean_tag = tag.replace('nwr["', '').replace('node["', '').replace('"]', '').replace('"="', '=')
                 tag_to_category[clean_tag] = normalized
 
         import asyncio
@@ -211,7 +225,8 @@ class OverpassPOIAdapter(IPOIDiscovery):
                 pois = []
                 
                 for el in elements:
-                    if el.get("type") != "node":
+                    el_type = el.get("type")
+                    if el_type not in ("node", "way", "relation"):
                         continue
                         
                     tags = el.get("tags", {})
@@ -225,6 +240,11 @@ class OverpassPOIAdapter(IPOIDiscovery):
                     )
                     
                     if not name or len(name.strip()) < 2:
+                        continue
+
+                    lat = el.get("lat") or el.get("center", {}).get("lat")
+                    lon = el.get("lon") or el.get("center", {}).get("lon")
+                    if lat is None or lon is None:
                         continue
 
                     # Grounding filter: Exclude memorials, statues of people, busts, and plaques
@@ -258,12 +278,12 @@ class OverpassPOIAdapter(IPOIDiscovery):
                     addr_country = tags.get("addr:country")
                     
                     poi = DiscoveredPOI(
-                        id=f"overpass:node/{el['id']}",
+                        id=f"overpass:{el_type}/{el['id']}",
                         provider="overpass",
                         name=name,
                         category=cat,
-                        latitude=el["lat"],
-                        longitude=el["lon"],
+                        latitude=float(lat),
+                        longitude=float(lon),
                         address=tags.get("addr:street"),
                         rating=None,
                         review_count=None,
