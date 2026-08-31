@@ -53,3 +53,8 @@ class Settings(BaseSettings):
 
 # Module-level singleton — imported wherever config is needed
 settings = Settings()
+
+
+def get_settings() -> Settings:
+    """Returns the application settings singleton."""
+    return settings
