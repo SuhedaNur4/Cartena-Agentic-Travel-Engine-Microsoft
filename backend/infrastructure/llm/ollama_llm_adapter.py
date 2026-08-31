@@ -137,8 +137,8 @@ class OllamaLLMAdapter(ILLMClient):
                         total_tokens,
                     )
                     logger.info("Total generation latency: %.2f seconds", total_time)
-        except (httpx.RemoteProtocolError, httpx.ReadError) as e:
-            logger.warning("Ollama closed connection unexpectedly (%s).", e)
+        except Exception as e:
+            logger.warning("Ollama stream error (%s).", e)
         finally:
             if response is not None:
                 try:
