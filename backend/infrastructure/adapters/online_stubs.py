@@ -162,7 +162,7 @@ class WeatherAdapter(IOnlineAdapter):
             "latitude": lat,
             "longitude": lon,
             "daily": [
-                "weathercode",
+                "weather_code",
                 "temperature_2m_max",
                 "temperature_2m_min",
                 "precipitation_sum",
@@ -177,7 +177,7 @@ class WeatherAdapter(IOnlineAdapter):
 
         daily = data.get("daily", {})
         dates = daily.get("time", [])
-        codes = daily.get("weathercode", [])
+        codes = daily.get("weather_code", daily.get("weathercode", []))
         max_temps = daily.get("temperature_2m_max", [])
         min_temps = daily.get("temperature_2m_min", [])
         precip = daily.get("precipitation_sum", [])

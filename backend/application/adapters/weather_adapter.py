@@ -176,7 +176,7 @@ class WeatherAdapter(IOnlineAdapter):
     async def _fetch_forecast(
         self, lat: float, lon: float, target_date: date, day_offset: int
     ) -> WeatherDayContext | None:
-        url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,weathercode&timezone=auto&start_date={target_date}&end_date={target_date}"
+        url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,weather_code&timezone=auto&start_date={target_date}&end_date={target_date}"
         res = await self._client.get(url)
         res.raise_for_status()
         data = res.json()
@@ -185,14 +185,20 @@ class WeatherAdapter(IOnlineAdapter):
         if not daily or not daily.get("time"):
             return None
 
+        w_codes = daily.get("weather_code", daily.get("weathercode", [0]))
+        prob_list = daily.get("precipitation_probability_max", [None])
+        p_sum_list = daily.get("precipitation_sum", [0.0])
+        t_max_list = daily.get("temperature_2m_max", [22.0])
+        t_min_list = daily.get("temperature_2m_min", [16.0])
+
         return WeatherDayContext(
             day_offset=day_offset,
             date=target_date,
-            temperature_max=daily["temperature_2m_max"][0],
-            temperature_min=daily["temperature_2m_min"][0],
-            precipitation_probability=daily["precipitation_probability_max"][0],
-            precipitation_mm=daily["precipitation_sum"][0],
-            weather_code=daily["weathercode"][0],
+            temperature_max=float(t_max_list[0]) if t_max_list and t_max_list[0] is not None else 22.0,
+            temperature_min=float(t_min_list[0]) if t_min_list and t_min_list[0] is not None else 16.0,
+            precipitation_probability=int(prob_list[0]) if prob_list and prob_list[0] is not None else None,
+            precipitation_mm=float(p_sum_list[0]) if p_sum_list and p_sum_list[0] is not None else 0.0,
+            weather_code=int(w_codes[0]) if w_codes and w_codes[0] is not None else 0,
             is_forecast=True,
         )
 
@@ -212,7 +218,7 @@ class WeatherAdapter(IOnlineAdapter):
         if historical_date >= today:
             historical_date = historical_date.replace(year=historical_date.year - 1)
 
-        url = f"https://archive-api.open-meteo.com/v1/archive?latitude={lat}&longitude={lon}&start_date={historical_date}&end_date={historical_date}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,weathercode&timezone=auto"
+        url = f"https://archive-api.open-meteo.com/v1/archive?latitude={lat}&longitude={lon}&start_date={historical_date}&end_date={historical_date}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code&timezone=auto"
         res = await self._client.get(url)
         res.raise_for_status()
         data = res.json()
@@ -221,13 +227,18 @@ class WeatherAdapter(IOnlineAdapter):
         if not daily or not daily.get("time"):
             return None
 
+        w_codes = daily.get("weather_code", daily.get("weathercode", [0]))
+        p_sum_list = daily.get("precipitation_sum", [0.0])
+        t_max_list = daily.get("temperature_2m_max", [22.0])
+        t_min_list = daily.get("temperature_2m_min", [16.0])
+
         return WeatherDayContext(
             day_offset=day_offset,
             date=target_date,
-            temperature_max=daily["temperature_2m_max"][0],
-            temperature_min=daily["temperature_2m_min"][0],
+            temperature_max=float(t_max_list[0]) if t_max_list and t_max_list[0] is not None else 22.0,
+            temperature_min=float(t_min_list[0]) if t_min_list and t_min_list[0] is not None else 16.0,
             precipitation_probability=None,  # Historical doesn't have probability
-            precipitation_mm=daily["precipitation_sum"][0],
-            weather_code=daily["weathercode"][0],
+            precipitation_mm=float(p_sum_list[0]) if p_sum_list and p_sum_list[0] is not None else 0.0,
+            weather_code=int(w_codes[0]) if w_codes and w_codes[0] is not None else 0,
             is_forecast=False,
         )
