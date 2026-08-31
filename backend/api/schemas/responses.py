@@ -27,6 +27,15 @@ class MealSuggestionDTO(BaseModel):
     breakfast: str
     lunch: str
     dinner: str
+    breakfast_venue: str = ""
+    lunch_venue: str = ""
+    dinner_venue: str = ""
+    breakfast_lat: float | None = None
+    breakfast_lon: float | None = None
+    lunch_lat: float | None = None
+    lunch_lon: float | None = None
+    dinner_lat: float | None = None
+    dinner_lon: float | None = None
 
 
 class DayDTO(BaseModel):
@@ -39,6 +48,7 @@ class DayDTO(BaseModel):
     budget_estimate: BudgetLevel
     tips: list[str]
     city: str = ""
+    local_transport: str = ""
 
 
 class ItineraryResponseDTO(BaseModel):

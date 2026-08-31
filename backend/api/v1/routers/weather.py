@@ -23,9 +23,60 @@ _weather_adapter = WeatherAdapter()
 
 # Standard offline fallback coordinates dictionary for resilient resolution
 KNOWN_CITY_COORDS: dict[str, tuple[float, float]] = {
+    # Japan & Asia
     "tokyo": (35.6762, 139.6503),
     "kyoto": (35.0116, 135.7681),
     "osaka": (34.6937, 135.5023),
+    "seoul": (37.5665, 126.9780),
+    "singapore": (1.3521, 103.8198),
+    "bangkok": (13.7563, 100.5018),
+    "bali": (-8.4095, 115.1889),
+
+    # UK & Ireland
+    "edinburgh": (55.9533, -3.1883),
+    "glasgow": (55.8642, -4.2518),
+    "london": (51.5074, -0.1278),
+    "dublin": (53.3498, -6.2603),
+    "manchester": (53.4808, -2.2426),
+
+    # Spain & Portugal
+    "madrid": (40.4168, -3.7038),
+    "barcelona": (41.3851, 2.1734),
+    "seville": (37.3891, -5.9845),
+    "sevilla": (37.3891, -5.9845),
+    "valencia": (39.4699, -0.3763),
+    "lisbon": (38.7223, -9.1393),
+    "porto": (41.1579, -8.6291),
+
+    # Europe
+    "paris": (48.8566, 2.3522),
+    "lyon": (45.7640, 4.8357),
+    "rome": (41.9028, 12.4964),
+    "milan": (45.4642, 9.1900),
+    "florence": (43.7696, 11.2558),
+    "venice": (45.4408, 12.3155),
+    "naples": (40.8518, 14.2681),
+    "munich": (48.1351, 11.5820),
+    "berlin": (52.5200, 13.4050),
+    "amsterdam": (52.3676, 4.9041),
+    "vienna": (48.2082, 16.3738),
+    "prague": (50.0755, 14.4378),
+    "budapest": (47.4979, 19.0402),
+    "warsaw": (52.2297, 21.0122),
+    "krakow": (50.0647, 19.9450),
+    "zurich": (47.3769, 8.5417),
+    "geneva": (46.2044, 6.1432),
+    "stockholm": (59.3293, 18.0686),
+    "oslo": (59.9139, 10.7522),
+    "copenhagen": (55.6761, 12.5683),
+    "helsinki": (60.1699, 24.9384),
+    "athens": (37.9838, 23.7275),
+    "santorini": (36.3932, 25.4615),
+    "belgrade": (44.7866, 20.4489),
+    "dubrovnik": (42.6507, 18.0944),
+
+    # Turkey
+    "istanbul": (41.0082, 28.9784),
     "alacati": (38.2811, 26.3742),
     "alaçatı": (38.2811, 26.3742),
     "cesme": (38.3236, 26.3044),
@@ -39,23 +90,20 @@ KNOWN_CITY_COORDS: dict[str, tuple[float, float]] = {
     "marmaris": (36.8550, 28.2742),
     "bursa": (40.1885, 29.0610),
     "izmir": (38.4237, 27.1428),
-    "istanbul": (41.0082, 28.9784),
     "eskişehir": (39.7767, 30.5206),
     "eskisehir": (39.7767, 30.5206),
     "cappadocia": (38.6431, 34.8289),
     "kapadokya": (38.6431, 34.8289),
-    "paris": (48.8566, 2.3522),
-    "rome": (41.9028, 12.4964),
-    "london": (51.5074, -0.1278),
-    "munich": (48.1351, 11.5820),
-    "prague": (50.0755, 14.4378),
-    "belgrade": (44.7866, 20.4489),
-    "barcelona": (41.3851, 2.1734),
-    "berlin": (52.5200, 13.4050),
-    "amsterdam": (52.3676, 4.9041),
-    "vienna": (48.2082, 16.3738),
-    "lyon": (45.7640, 4.8357),
-    "athens": (37.9838, 23.7275),
+
+    # Americas & Africa
+    "new york": (40.7128, -74.0060),
+    "san francisco": (37.7749, -122.4194),
+    "los angeles": (34.0522, -118.2437),
+    "chicago": (41.8781, -87.6298),
+    "miami": (25.7617, -80.1918),
+    "cairo": (30.0444, 31.2357),
+    "cape town": (-33.9249, 18.4241),
+    "sydney": (-33.8688, 151.2093),
 }
 
 
@@ -148,10 +196,10 @@ async def get_weather(
                 logger.debug("Place resolver attempt failed for '%s': %s", cand, e)
 
         if resolved_lat is None or resolved_lon is None:
-            # Fallback to default European/Mediterranean central coordinates rather than 502
-            resolved_lat = 41.0082
-            resolved_lon = 28.9784
-            resolved_city = clean_city.split(",")[0].strip().title()
+            raise HTTPException(
+                status_code=404,
+                detail=f"Could not resolve geographic coordinates for destination '{clean_city}'.",
+            )
 
     # Parse start_date
     today = datetime.now(timezone.utc).date()
