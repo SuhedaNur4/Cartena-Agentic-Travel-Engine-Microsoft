@@ -4,8 +4,24 @@
 
 Instead of treating itinerary generation as a single text-generation task, Cartena models it as a structured planning workflow. The local model proposes itinerary content. The application resolves destination context, derives constraints, builds transport legs, retrieves knowledge, parses and optimizes the result, validates it against deterministic rules, and can regenerate only the affected segments when validation fails.
 
-![Cartena Frontend Execution](docs/images/cartena_ui_preview.png)
-*(Note: Please place your actual frontend execution screenshot at `docs/images/cartena_ui_preview.png`)*
+
+## 🎥 Project Presentation
+
+A comprehensive technical presentation of **Cartena — Agentic Travel Engine**, covering the project's architecture, AI-powered itinerary generation pipeline, RAG-based knowledge grounding, constraint and validation engine, state-graph orchestration, geographic and weather-aware planning, partial replanning, human-in-the-loop design, and agentic observability and evaluation.
+
+The presentation also covers the engineering decisions behind the system, end-to-end workflow, validation strategy, grounding and fidelity measurements, and the evolution of Cartena throughout the development process.
+
+**▶️** [**Watch the Full Project Presentation on YouTube**](https://youtu.be/6HE-n0a1BwI)
+
+
+## 🎥 Project Demo
+
+A 1-minute demonstration of Cartena's AI-powered travel planning workflow,
+including itinerary generation, map visualization, weather-aware planning,
+and itinerary validation.
+
+<video src="./asset/demo/Microsoft%20Project%20Cartena-ai-generate.mp4" controls width="800"></video>
+
 
 ### At a Glance
 
