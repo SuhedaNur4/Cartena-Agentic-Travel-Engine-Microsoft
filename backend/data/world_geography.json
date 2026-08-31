@@ -1,0 +1,1891 @@
+{
+  "countries": [
+    {
+      "code": "AF",
+      "name": "Afghanistan",
+      "continent": "Asia",
+      "emoji": "🇦🇫",
+      "capital": "Kabul",
+      "currency": "AFN",
+      "cities": [
+        "Kabul",
+        "Kandahar",
+        "Herat",
+        "Mazar-i-Sharif"
+      ]
+    },
+    {
+      "code": "AL",
+      "name": "Albania",
+      "continent": "Europe",
+      "emoji": "🇦🇱",
+      "capital": "Tirana",
+      "currency": "ALL",
+      "cities": [
+        "Tirana",
+        "Durrës",
+        "Vlorë",
+        "Elbasan"
+      ]
+    },
+    {
+      "code": "DZ",
+      "name": "Algeria",
+      "continent": "Africa",
+      "emoji": "🇩🇿",
+      "capital": "Algiers",
+      "currency": "DZD",
+      "cities": [
+        "Algiers",
+        "Oran",
+        "Constantine",
+        "Annaba"
+      ]
+    },
+    {
+      "code": "AD",
+      "name": "Andorra",
+      "continent": "Europe",
+      "emoji": "🇦🇩",
+      "capital": "Andorra la Vella",
+      "currency": "EUR",
+      "cities": [
+        "Andorra la Vella"
+      ]
+    },
+    {
+      "code": "AO",
+      "name": "Angola",
+      "continent": "Africa",
+      "emoji": "🇦🇴",
+      "capital": "Luanda",
+      "currency": "AOA",
+      "cities": [
+        "Luanda",
+        "Lubango",
+        "Huambo",
+        "Benguela"
+      ]
+    },
+    {
+      "code": "AR",
+      "name": "Argentina",
+      "continent": "Americas",
+      "emoji": "🇦🇷",
+      "capital": "Buenos Aires",
+      "currency": "ARS",
+      "cities": [
+        "Buenos Aires",
+        "Córdoba",
+        "Rosario",
+        "Mendoza",
+        "Tucumán",
+        "La Plata",
+        "Mar del Plata",
+        "Salta",
+        "Santa Fe"
+      ]
+    },
+    {
+      "code": "AM",
+      "name": "Armenia",
+      "continent": "Asia",
+      "emoji": "🇦🇲",
+      "capital": "Yerevan",
+      "currency": "AMD",
+      "cities": [
+        "Yerevan",
+        "Gyumri",
+        "Vanadzor"
+      ]
+    },
+    {
+      "code": "AU",
+      "name": "Australia",
+      "continent": "Oceania",
+      "emoji": "🇦🇺",
+      "capital": "Canberra",
+      "currency": "AUD",
+      "cities": [
+        "Sydney",
+        "Melbourne",
+        "Brisbane",
+        "Perth",
+        "Adelaide",
+        "Gold Coast",
+        "Canberra",
+        "Newcastle",
+        "Hobart"
+      ]
+    },
+    {
+      "code": "AT",
+      "name": "Austria",
+      "continent": "Europe",
+      "emoji": "🇦🇹",
+      "capital": "Vienna",
+      "currency": "EUR",
+      "cities": [
+        "Vienna",
+        "Graz",
+        "Linz",
+        "Salzburg",
+        "Innsbruck",
+        "Klagenfurt"
+      ]
+    },
+    {
+      "code": "AZ",
+      "name": "Azerbaijan",
+      "continent": "Asia",
+      "emoji": "🇦🇿",
+      "capital": "Baku",
+      "currency": "AZN",
+      "cities": [
+        "Baku",
+        "Ganja",
+        "Sumqayit"
+      ]
+    },
+    {
+      "code": "BS",
+      "name": "Bahamas",
+      "continent": "Americas",
+      "emoji": "🇧🇸",
+      "capital": "Nassau",
+      "currency": "BSD",
+      "cities": [
+        "Nassau",
+        "Freeport"
+      ]
+    },
+    {
+      "code": "BH",
+      "name": "Bahrain",
+      "continent": "Asia",
+      "emoji": "🇧🇭",
+      "capital": "Manama",
+      "currency": "BHD",
+      "cities": [
+        "Manama",
+        "Riffa",
+        "Muharraq"
+      ]
+    },
+    {
+      "code": "BD",
+      "name": "Bangladesh",
+      "continent": "Asia",
+      "emoji": "🇧🇩",
+      "capital": "Dhaka",
+      "currency": "BDT",
+      "cities": [
+        "Dhaka",
+        "Chittagong",
+        "Khulna",
+        "Rajshahi",
+        "Sylhet"
+      ]
+    },
+    {
+      "code": "BY",
+      "name": "Belarus",
+      "continent": "Europe",
+      "emoji": "🇧🇾",
+      "capital": "Minsk",
+      "currency": "BYN",
+      "cities": [
+        "Minsk",
+        "Gomel",
+        "Mogilev",
+        "Vitebsk",
+        "Grodno",
+        "Brest"
+      ]
+    },
+    {
+      "code": "BE",
+      "name": "Belgium",
+      "continent": "Europe",
+      "emoji": "🇧🇪",
+      "capital": "Brussels",
+      "currency": "EUR",
+      "cities": [
+        "Brussels",
+        "Antwerp",
+        "Ghent",
+        "Charleroi",
+        "Liège",
+        "Bruges",
+        "Namur"
+      ]
+    },
+    {
+      "code": "BZ",
+      "name": "Belize",
+      "continent": "Americas",
+      "emoji": "🇧🇿",
+      "capital": "Belmopan",
+      "currency": "BZD",
+      "cities": [
+        "Belize City",
+        "Belmopan",
+        "San Ignacio"
+      ]
+    },
+    {
+      "code": "BO",
+      "name": "Bolivia",
+      "continent": "Americas",
+      "emoji": "🇧🇴",
+      "capital": "Sucre",
+      "currency": "BOB",
+      "cities": [
+        "Santa Cruz de la Sierra",
+        "El Alto",
+        "La Paz",
+        "Cochabamba",
+        "Sucre"
+      ]
+    },
+    {
+      "code": "BA",
+      "name": "Bosnia and Herzegovina",
+      "continent": "Europe",
+      "emoji": "🇧🇦",
+      "capital": "Sarajevo",
+      "currency": "BAM",
+      "cities": [
+        "Sarajevo",
+        "Banja Luka",
+        "Tuzla",
+        "Zenica",
+        "Mostar"
+      ]
+    },
+    {
+      "code": "BR",
+      "name": "Brazil",
+      "continent": "Americas",
+      "emoji": "🇧🇷",
+      "capital": "Brasília",
+      "currency": "BRL",
+      "cities": [
+        "São Paulo",
+        "Rio de Janeiro",
+        "Brasília",
+        "Salvador",
+        "Fortaleza",
+        "Belo Horizonte",
+        "Manaus",
+        "Curitiba",
+        "Recife",
+        "Porto Alegre"
+      ]
+    },
+    {
+      "code": "BG",
+      "name": "Bulgaria",
+      "continent": "Europe",
+      "emoji": "🇧🇬",
+      "capital": "Sofia",
+      "currency": "BGN",
+      "cities": [
+        "Sofia",
+        "Plovdiv",
+        "Varna",
+        "Burgas",
+        "Ruse"
+      ]
+    },
+    {
+      "code": "KH",
+      "name": "Cambodia",
+      "continent": "Asia",
+      "emoji": "🇰🇭",
+      "capital": "Phnom Penh",
+      "currency": "KHR",
+      "cities": [
+        "Phnom Penh",
+        "Siem Reap",
+        "Battambang",
+        "Sihanoukville"
+      ]
+    },
+    {
+      "code": "CA",
+      "name": "Canada",
+      "continent": "Americas",
+      "emoji": "🇨🇦",
+      "capital": "Ottawa",
+      "currency": "CAD",
+      "cities": [
+        "Toronto",
+        "Montreal",
+        "Vancouver",
+        "Calgary",
+        "Edmonton",
+        "Ottawa",
+        "Winnipeg",
+        "Quebec City",
+        "Hamilton",
+        "Halifax"
+      ]
+    },
+    {
+      "code": "CV",
+      "name": "Cape Verde",
+      "continent": "Africa",
+      "emoji": "🇨🇻",
+      "capital": "Praia",
+      "currency": "CVE",
+      "cities": [
+        "Praia",
+        "Mindelo",
+        "Santa Maria"
+      ]
+    },
+    {
+      "code": "CL",
+      "name": "Chile",
+      "continent": "Americas",
+      "emoji": "🇨🇱",
+      "capital": "Santiago",
+      "currency": "CLP",
+      "cities": [
+        "Santiago",
+        "Valparaíso",
+        "Concepción",
+        "La Serena",
+        "Antofagasta",
+        "Temuco"
+      ]
+    },
+    {
+      "code": "CN",
+      "name": "China",
+      "continent": "Asia",
+      "emoji": "🇨🇳",
+      "capital": "Beijing",
+      "currency": "CNY",
+      "cities": [
+        "Shanghai",
+        "Beijing",
+        "Guangzhou",
+        "Shenzhen",
+        "Chengdu",
+        "Chongqing",
+        "Tianjin",
+        "Wuhan",
+        "Dongguan",
+        "Hong Kong",
+        "Xi'an",
+        "Hangzhou"
+      ]
+    },
+    {
+      "code": "CO",
+      "name": "Colombia",
+      "continent": "Americas",
+      "emoji": "🇨🇴",
+      "capital": "Bogotá",
+      "currency": "COP",
+      "cities": [
+        "Bogotá",
+        "Medellín",
+        "Cali",
+        "Barranquilla",
+        "Cartagena",
+        "Cúcuta",
+        "Bucaramanga"
+      ]
+    },
+    {
+      "code": "CR",
+      "name": "Costa Rica",
+      "continent": "Americas",
+      "emoji": "🇨🇷",
+      "capital": "San José",
+      "currency": "CRC",
+      "cities": [
+        "San José",
+        "Alajuela",
+        "Cartago",
+        "Heredia",
+        "Liberia"
+      ]
+    },
+    {
+      "code": "HR",
+      "name": "Croatia",
+      "continent": "Europe",
+      "emoji": "🇭🇷",
+      "capital": "Zagreb",
+      "currency": "HRK",
+      "cities": [
+        "Zagreb",
+        "Split",
+        "Rijeka",
+        "Osijek",
+        "Zadar",
+        "Dubrovnik",
+        "Pula"
+      ]
+    },
+    {
+      "code": "CU",
+      "name": "Cuba",
+      "continent": "Americas",
+      "emoji": "🇨🇺",
+      "capital": "Havana",
+      "currency": "CUP",
+      "cities": [
+        "Havana",
+        "Santiago de Cuba",
+        "Camagüey",
+        "Holguín",
+        "Santa Clara"
+      ]
+    },
+    {
+      "code": "CY",
+      "name": "Cyprus",
+      "continent": "Europe",
+      "emoji": "🇨🇾",
+      "capital": "Nicosia",
+      "currency": "EUR",
+      "cities": [
+        "Nicosia",
+        "Limassol",
+        "Larnaca",
+        "Paphos",
+        "Famagusta"
+      ]
+    },
+    {
+      "code": "CZ",
+      "name": "Czech Republic",
+      "continent": "Europe",
+      "emoji": "🇨🇿",
+      "capital": "Prague",
+      "currency": "CZK",
+      "cities": [
+        "Prague",
+        "Brno",
+        "Ostrava",
+        "Plzeň",
+        "Liberec",
+        "Olomouc"
+      ]
+    },
+    {
+      "code": "DK",
+      "name": "Denmark",
+      "continent": "Europe",
+      "emoji": "🇩🇰",
+      "capital": "Copenhagen",
+      "currency": "DKK",
+      "cities": [
+        "Copenhagen",
+        "Aarhus",
+        "Odense",
+        "Aalborg",
+        "Esbjerg"
+      ]
+    },
+    {
+      "code": "DO",
+      "name": "Dominican Republic",
+      "continent": "Americas",
+      "emoji": "🇩🇴",
+      "capital": "Santo Domingo",
+      "currency": "DOP",
+      "cities": [
+        "Santo Domingo",
+        "Santiago de los Caballeros",
+        "Punta Cana",
+        "La Romana",
+        "Puerto Plata"
+      ]
+    },
+    {
+      "code": "EC",
+      "name": "Ecuador",
+      "continent": "Americas",
+      "emoji": "🇪🇨",
+      "capital": "Quito",
+      "currency": "USD",
+      "cities": [
+        "Guayaquil",
+        "Quito",
+        "Cuenca",
+        "Santo Domingo",
+        "Machala"
+      ]
+    },
+    {
+      "code": "EG",
+      "name": "Egypt",
+      "continent": "Africa",
+      "emoji": "🇪🇬",
+      "capital": "Cairo",
+      "currency": "EGP",
+      "cities": [
+        "Cairo",
+        "Alexandria",
+        "Giza",
+        "Shubra El Kheima",
+        "Port Said",
+        "Suez",
+        "Luxor",
+        "Aswan"
+      ]
+    },
+    {
+      "code": "SV",
+      "name": "El Salvador",
+      "continent": "Americas",
+      "emoji": "🇸🇻",
+      "capital": "San Salvador",
+      "currency": "USD",
+      "cities": [
+        "San Salvador",
+        "Soyapango",
+        "Santa Ana",
+        "San Miguel"
+      ]
+    },
+    {
+      "code": "EE",
+      "name": "Estonia",
+      "continent": "Europe",
+      "emoji": "🇪🇪",
+      "capital": "Tallinn",
+      "currency": "EUR",
+      "cities": [
+        "Tallinn",
+        "Tartu",
+        "Narva",
+        "Pärnu",
+        "Kohtla-Järve"
+      ]
+    },
+    {
+      "code": "FI",
+      "name": "Finland",
+      "continent": "Europe",
+      "emoji": "🇫🇮",
+      "capital": "Helsinki",
+      "currency": "EUR",
+      "cities": [
+        "Helsinki",
+        "Espoo",
+        "Tampere",
+        "Vantaa",
+        "Oulu",
+        "Turku",
+        "Jyväskylä"
+      ]
+    },
+    {
+      "code": "FR",
+      "name": "France",
+      "continent": "Europe",
+      "emoji": "🇫🇷",
+      "capital": "Paris",
+      "currency": "EUR",
+      "cities": [
+        "Paris",
+        "Marseille",
+        "Lyon",
+        "Toulouse",
+        "Nice",
+        "Nantes",
+        "Strasbourg",
+        "Montpellier",
+        "Bordeaux",
+        "Lille",
+        "Rennes",
+        "Reims"
+      ]
+    },
+    {
+      "code": "GE",
+      "name": "Georgia",
+      "continent": "Asia",
+      "emoji": "🇬🇪",
+      "capital": "Tbilisi",
+      "currency": "GEL",
+      "cities": [
+        "Tbilisi",
+        "Batumi",
+        "Kutaisi",
+        "Rustavi",
+        "Gori"
+      ]
+    },
+    {
+      "code": "DE",
+      "name": "Germany",
+      "continent": "Europe",
+      "emoji": "🇩🇪",
+      "capital": "Berlin",
+      "currency": "EUR",
+      "cities": [
+        "Berlin",
+        "Hamburg",
+        "Munich",
+        "Cologne",
+        "Frankfurt",
+        "Stuttgart",
+        "Düsseldorf",
+        "Leipzig",
+        "Dortmund",
+        "Essen",
+        "Bremen",
+        "Dresden",
+        "Hanover",
+        "Nuremberg"
+      ]
+    },
+    {
+      "code": "GR",
+      "name": "Greece",
+      "continent": "Europe",
+      "emoji": "🇬🇷",
+      "capital": "Athens",
+      "currency": "EUR",
+      "cities": [
+        "Athens",
+        "Thessaloniki",
+        "Patras",
+        "Heraklion",
+        "Larissa",
+        "Volos",
+        "Rhodes",
+        "Ioannina",
+        "Chania",
+        "Chalcis"
+      ]
+    },
+    {
+      "code": "GT",
+      "name": "Guatemala",
+      "continent": "Americas",
+      "emoji": "🇬🇹",
+      "capital": "Guatemala City",
+      "currency": "GTQ",
+      "cities": [
+        "Guatemala City",
+        "Mixco",
+        "Villa Nueva",
+        "Quetzaltenango"
+      ]
+    },
+    {
+      "code": "HU",
+      "name": "Hungary",
+      "continent": "Europe",
+      "emoji": "🇭🇺",
+      "capital": "Budapest",
+      "currency": "HUF",
+      "cities": [
+        "Budapest",
+        "Debrecen",
+        "Szeged",
+        "Miskolc",
+        "Pécs",
+        "Győr"
+      ]
+    },
+    {
+      "code": "IS",
+      "name": "Iceland",
+      "continent": "Europe",
+      "emoji": "🇮🇸",
+      "capital": "Reykjavik",
+      "currency": "ISK",
+      "cities": [
+        "Reykjavik",
+        "Kópavogur",
+        "Hafnarfjörður",
+        "Akureyri",
+        "Keflavík"
+      ]
+    },
+    {
+      "code": "IN",
+      "name": "India",
+      "continent": "Asia",
+      "emoji": "🇮🇳",
+      "capital": "New Delhi",
+      "currency": "INR",
+      "cities": [
+        "Mumbai",
+        "Delhi",
+        "Bangalore",
+        "Hyderabad",
+        "Ahmedabad",
+        "Chennai",
+        "Kolkata",
+        "Surat",
+        "Pune",
+        "Jaipur",
+        "Lucknow",
+        "Kanpur",
+        "Nagpur",
+        "Indore",
+        "Thane",
+        "Bhopal",
+        "Visakhapatnam"
+      ]
+    },
+    {
+      "code": "ID",
+      "name": "Indonesia",
+      "continent": "Asia",
+      "emoji": "🇮🇩",
+      "capital": "Jakarta",
+      "currency": "IDR",
+      "cities": [
+        "Jakarta",
+        "Surabaya",
+        "Bandung",
+        "Medan",
+        "Semarang",
+        "Makassar",
+        "Palembang",
+        "Denpasar",
+        "Yogyakarta",
+        "Bali"
+      ]
+    },
+    {
+      "code": "IR",
+      "name": "Iran",
+      "continent": "Asia",
+      "emoji": "🇮🇷",
+      "capital": "Tehran",
+      "currency": "IRR",
+      "cities": [
+        "Tehran",
+        "Mashhad",
+        "Isfahan",
+        "Karaj",
+        "Shiraz",
+        "Tabriz",
+        "Qom"
+      ]
+    },
+    {
+      "code": "IQ",
+      "name": "Iraq",
+      "continent": "Asia",
+      "emoji": "🇮🇶",
+      "capital": "Baghdad",
+      "currency": "IQD",
+      "cities": [
+        "Baghdad",
+        "Basra",
+        "Mosul",
+        "Erbil",
+        "Najaf",
+        "Karbala"
+      ]
+    },
+    {
+      "code": "IE",
+      "name": "Ireland",
+      "continent": "Europe",
+      "emoji": "🇮🇪",
+      "capital": "Dublin",
+      "currency": "EUR",
+      "cities": [
+        "Dublin",
+        "Cork",
+        "Limerick",
+        "Galway",
+        "Waterford"
+      ]
+    },
+    {
+      "code": "IL",
+      "name": "Israel",
+      "continent": "Asia",
+      "emoji": "🇮🇱",
+      "capital": "Jerusalem",
+      "currency": "ILS",
+      "cities": [
+        "Jerusalem",
+        "Tel Aviv",
+        "Haifa",
+        "Rishon LeZion",
+        "Petah Tikva",
+        "Ashdod",
+        "Netanya"
+      ]
+    },
+    {
+      "code": "IT",
+      "name": "Italy",
+      "continent": "Europe",
+      "emoji": "🇮🇹",
+      "capital": "Rome",
+      "currency": "EUR",
+      "cities": [
+        "Rome",
+        "Milan",
+        "Naples",
+        "Turin",
+        "Palermo",
+        "Genoa",
+        "Bologna",
+        "Florence",
+        "Bari",
+        "Catania",
+        "Venice",
+        "Verona",
+        "Messina",
+        "Padua",
+        "Trieste"
+      ]
+    },
+    {
+      "code": "JM",
+      "name": "Jamaica",
+      "continent": "Americas",
+      "emoji": "🇯🇲",
+      "capital": "Kingston",
+      "currency": "JMD",
+      "cities": [
+        "Kingston",
+        "Portmore",
+        "Spanish Town",
+        "Montego Bay",
+        "Mandeville"
+      ]
+    },
+    {
+      "code": "JP",
+      "name": "Japan",
+      "continent": "Asia",
+      "emoji": "🇯🇵",
+      "capital": "Tokyo",
+      "currency": "JPY",
+      "cities": [
+        "Tokyo",
+        "Yokohama",
+        "Osaka",
+        "Nagoya",
+        "Sapporo",
+        "Fukuoka",
+        "Kobe",
+        "Kyoto",
+        "Kawasaki",
+        "Saitama",
+        "Hiroshima",
+        "Sendai",
+        "Chiba"
+      ]
+    },
+    {
+      "code": "JO",
+      "name": "Jordan",
+      "continent": "Asia",
+      "emoji": "🇯🇴",
+      "capital": "Amman",
+      "currency": "JOD",
+      "cities": [
+        "Amman",
+        "Zarqa",
+        "Irbid",
+        "Russeifa",
+        "Aqaba"
+      ]
+    },
+    {
+      "code": "KZ",
+      "name": "Kazakhstan",
+      "continent": "Asia",
+      "emoji": "🇰🇿",
+      "capital": "Nur-Sultan",
+      "currency": "KZT",
+      "cities": [
+        "Almaty",
+        "Nur-Sultan",
+        "Shymkent",
+        "Karaganda",
+        "Aktobe",
+        "Taraz",
+        "Pavlodar"
+      ]
+    },
+    {
+      "code": "KE",
+      "name": "Kenya",
+      "continent": "Africa",
+      "emoji": "🇰🇪",
+      "capital": "Nairobi",
+      "currency": "KES",
+      "cities": [
+        "Nairobi",
+        "Mombasa",
+        "Kisumu",
+        "Nakuru",
+        "Eldoret",
+        "Malindi"
+      ]
+    },
+    {
+      "code": "KW",
+      "name": "Kuwait",
+      "continent": "Asia",
+      "emoji": "🇰🇼",
+      "capital": "Kuwait City",
+      "currency": "KWD",
+      "cities": [
+        "Kuwait City",
+        "Al Ahmadi",
+        "Hawalli",
+        "Al Farwaniyah",
+        "Al Jahra"
+      ]
+    },
+    {
+      "code": "LB",
+      "name": "Lebanon",
+      "continent": "Asia",
+      "emoji": "🇱🇧",
+      "capital": "Beirut",
+      "currency": "LBP",
+      "cities": [
+        "Beirut",
+        "Tripoli",
+        "Sidon",
+        "Tyre",
+        "Byblos"
+      ]
+    },
+    {
+      "code": "MY",
+      "name": "Malaysia",
+      "continent": "Asia",
+      "emoji": "🇲🇾",
+      "capital": "Kuala Lumpur",
+      "currency": "MYR",
+      "cities": [
+        "Kuala Lumpur",
+        "George Town",
+        "Ipoh",
+        "Shah Alam",
+        "Petaling Jaya",
+        "Johor Bahru",
+        "Malacca",
+        "Kota Kinabalu",
+        "Kuching"
+      ]
+    },
+    {
+      "code": "MV",
+      "name": "Maldives",
+      "continent": "Asia",
+      "emoji": "🇲🇻",
+      "capital": "Malé",
+      "currency": "MVR",
+      "cities": [
+        "Malé",
+        "Fuvahmulah",
+        "Hithadhoo"
+      ]
+    },
+    {
+      "code": "MX",
+      "name": "Mexico",
+      "continent": "Americas",
+      "emoji": "🇲🇽",
+      "capital": "Mexico City",
+      "currency": "MXN",
+      "cities": [
+        "Mexico City",
+        "Guadalajara",
+        "Monterrey",
+        "Puebla",
+        "Toluca",
+        "Tijuana",
+        "León",
+        "Ciudad Juárez",
+        "Torreón",
+        "San Luis Potosí",
+        "Querétaro",
+        "Mérida",
+        "Cancún",
+        "Acapulco"
+      ]
+    },
+    {
+      "code": "MA",
+      "name": "Morocco",
+      "continent": "Africa",
+      "emoji": "🇲🇦",
+      "capital": "Rabat",
+      "currency": "MAD",
+      "cities": [
+        "Casablanca",
+        "Fez",
+        "Tangier",
+        "Marrakech",
+        "Salé",
+        "Meknes",
+        "Rabat",
+        "Oujda",
+        "Kenitra",
+        "Agadir"
+      ]
+    },
+    {
+      "code": "MM",
+      "name": "Myanmar",
+      "continent": "Asia",
+      "emoji": "🇲🇲",
+      "capital": "Naypyidaw",
+      "currency": "MMK",
+      "cities": [
+        "Yangon",
+        "Mandalay",
+        "Naypyidaw",
+        "Mawlamyine",
+        "Bago"
+      ]
+    },
+    {
+      "code": "NP",
+      "name": "Nepal",
+      "continent": "Asia",
+      "emoji": "🇳🇵",
+      "capital": "Kathmandu",
+      "currency": "NPR",
+      "cities": [
+        "Kathmandu",
+        "Pokhara",
+        "Lalitpur",
+        "Biratnagar",
+        "Bharatpur"
+      ]
+    },
+    {
+      "code": "NL",
+      "name": "Netherlands",
+      "continent": "Europe",
+      "emoji": "🇳🇱",
+      "capital": "Amsterdam",
+      "currency": "EUR",
+      "cities": [
+        "Amsterdam",
+        "Rotterdam",
+        "The Hague",
+        "Utrecht",
+        "Eindhoven",
+        "Tilburg",
+        "Groningen",
+        "Almere",
+        "Breda",
+        "Nijmegen"
+      ]
+    },
+    {
+      "code": "NZ",
+      "name": "New Zealand",
+      "continent": "Oceania",
+      "emoji": "🇳🇿",
+      "capital": "Wellington",
+      "currency": "NZD",
+      "cities": [
+        "Auckland",
+        "Wellington",
+        "Christchurch",
+        "Hamilton",
+        "Tauranga",
+        "Napier-Hastings",
+        "Dunedin",
+        "Palmerston North",
+        "Nelson",
+        "Rotorua",
+        "Queenstown"
+      ]
+    },
+    {
+      "code": "NG",
+      "name": "Nigeria",
+      "continent": "Africa",
+      "emoji": "🇳🇬",
+      "capital": "Abuja",
+      "currency": "NGN",
+      "cities": [
+        "Lagos",
+        "Kano",
+        "Ibadan",
+        "Kaduna",
+        "Port Harcourt",
+        "Benin City",
+        "Maiduguri",
+        "Zaria",
+        "Aba",
+        "Jos",
+        "Ilorin",
+        "Oyo",
+        "Enugu",
+        "Abuja"
+      ]
+    },
+    {
+      "code": "KP",
+      "name": "North Korea",
+      "continent": "Asia",
+      "emoji": "🇰🇵",
+      "capital": "Pyongyang",
+      "currency": "KPW",
+      "cities": [
+        "Pyongyang",
+        "Hamhung",
+        "Chongjin",
+        "Nampo",
+        "Wonsan"
+      ]
+    },
+    {
+      "code": "NO",
+      "name": "Norway",
+      "continent": "Europe",
+      "emoji": "🇳🇴",
+      "capital": "Oslo",
+      "currency": "NOK",
+      "cities": [
+        "Oslo",
+        "Bergen",
+        "Trondheim",
+        "Stavanger",
+        "Bærum",
+        "Kristiansand",
+        "Fredrikstad",
+        "Tromsø",
+        "Sandnes"
+      ]
+    },
+    {
+      "code": "OM",
+      "name": "Oman",
+      "continent": "Asia",
+      "emoji": "🇴🇲",
+      "capital": "Muscat",
+      "currency": "OMR",
+      "cities": [
+        "Muscat",
+        "Salalah",
+        "Sohar",
+        "Nizwa",
+        "Sur"
+      ]
+    },
+    {
+      "code": "PK",
+      "name": "Pakistan",
+      "continent": "Asia",
+      "emoji": "🇵🇰",
+      "capital": "Islamabad",
+      "currency": "PKR",
+      "cities": [
+        "Karachi",
+        "Lahore",
+        "Faisalabad",
+        "Rawalpindi",
+        "Gujranwala",
+        "Peshawar",
+        "Multan",
+        "Hyderabad",
+        "Islamabad",
+        "Quetta"
+      ]
+    },
+    {
+      "code": "PA",
+      "name": "Panama",
+      "continent": "Americas",
+      "emoji": "🇵🇦",
+      "capital": "Panama City",
+      "currency": "PAB",
+      "cities": [
+        "Panama City",
+        "San Miguelito",
+        "Tocumen",
+        "David",
+        "Arraiján",
+        "Colón"
+      ]
+    },
+    {
+      "code": "PE",
+      "name": "Peru",
+      "continent": "Americas",
+      "emoji": "🇵🇪",
+      "capital": "Lima",
+      "currency": "PEN",
+      "cities": [
+        "Lima",
+        "Arequipa",
+        "Trujillo",
+        "Chiclayo",
+        "Piura",
+        "Iquitos",
+        "Cusco",
+        "Huancayo"
+      ]
+    },
+    {
+      "code": "PH",
+      "name": "Philippines",
+      "continent": "Asia",
+      "emoji": "🇵🇭",
+      "capital": "Manila",
+      "currency": "PHP",
+      "cities": [
+        "Quezon City",
+        "Manila",
+        "Davao City",
+        "Caloocan",
+        "Cebu City",
+        "Zamboanga City",
+        "Antipolo",
+        "Pasig",
+        "Taguig",
+        "Cagayan de Oro"
+      ]
+    },
+    {
+      "code": "PL",
+      "name": "Poland",
+      "continent": "Europe",
+      "emoji": "🇵🇱",
+      "capital": "Warsaw",
+      "currency": "PLN",
+      "cities": [
+        "Warsaw",
+        "Kraków",
+        "Łódź",
+        "Wrocław",
+        "Poznań",
+        "Gdańsk",
+        "Szczecin",
+        "Bydgoszcz",
+        "Lublin",
+        "Katowice"
+      ]
+    },
+    {
+      "code": "PT",
+      "name": "Portugal",
+      "continent": "Europe",
+      "emoji": "🇵🇹",
+      "capital": "Lisbon",
+      "currency": "EUR",
+      "cities": [
+        "Lisbon",
+        "Porto",
+        "Vila Nova de Gaia",
+        "Amadora",
+        "Braga",
+        "Funchal",
+        "Coimbra",
+        "Setúbal",
+        "Almada"
+      ]
+    },
+    {
+      "code": "QA",
+      "name": "Qatar",
+      "continent": "Asia",
+      "emoji": "🇶🇦",
+      "capital": "Doha",
+      "currency": "QAR",
+      "cities": [
+        "Doha",
+        "Al Rayyan",
+        "Al Wakrah",
+        "Al Khor"
+      ]
+    },
+    {
+      "code": "RO",
+      "name": "Romania",
+      "continent": "Europe",
+      "emoji": "🇷🇴",
+      "capital": "Bucharest",
+      "currency": "RON",
+      "cities": [
+        "Bucharest",
+        "Cluj-Napoca",
+        "Timișoara",
+        "Iași",
+        "Constanța",
+        "Craiova",
+        "Brașov",
+        "Galați"
+      ]
+    },
+    {
+      "code": "RU",
+      "name": "Russia",
+      "continent": "Europe",
+      "emoji": "🇷🇺",
+      "capital": "Moscow",
+      "currency": "RUB",
+      "cities": [
+        "Moscow",
+        "Saint Petersburg",
+        "Novosibirsk",
+        "Yekaterinburg",
+        "Kazan",
+        "Nizhny Novgorod",
+        "Chelyabinsk",
+        "Samara",
+        "Omsk",
+        "Rostov-on-Don",
+        "Ufa",
+        "Krasnoyarsk",
+        "Voronezh",
+        "Perm",
+        "Volgograd"
+      ]
+    },
+    {
+      "code": "SA",
+      "name": "Saudi Arabia",
+      "continent": "Asia",
+      "emoji": "🇸🇦",
+      "capital": "Riyadh",
+      "currency": "SAR",
+      "cities": [
+        "Riyadh",
+        "Jeddah",
+        "Mecca",
+        "Medina",
+        "Dammam",
+        "Taif",
+        "Tabuk",
+        "Buraydah",
+        "Khamis Mushait",
+        "Hofuf"
+      ]
+    },
+    {
+      "code": "SG",
+      "name": "Singapore",
+      "continent": "Asia",
+      "emoji": "🇸🇬",
+      "capital": "Singapore",
+      "currency": "SGD",
+      "cities": [
+        "Singapore"
+      ]
+    },
+    {
+      "code": "ZA",
+      "name": "South Africa",
+      "continent": "Africa",
+      "emoji": "🇿🇦",
+      "capital": "Pretoria",
+      "currency": "ZAR",
+      "cities": [
+        "Johannesburg",
+        "Cape Town",
+        "Durban",
+        "Pretoria",
+        "Port Elizabeth",
+        "Bloemfontein",
+        "East London",
+        "Polokwane",
+        "Nelspruit",
+        "Kimberley"
+      ]
+    },
+    {
+      "code": "KR",
+      "name": "South Korea",
+      "continent": "Asia",
+      "emoji": "🇰🇷",
+      "capital": "Seoul",
+      "currency": "KRW",
+      "cities": [
+        "Seoul",
+        "Busan",
+        "Incheon",
+        "Daegu",
+        "Daejeon",
+        "Gwangju",
+        "Suwon",
+        "Ulsan",
+        "Changwon",
+        "Goyang",
+        "Yongin"
+      ]
+    },
+    {
+      "code": "ES",
+      "name": "Spain",
+      "continent": "Europe",
+      "emoji": "🇪🇸",
+      "capital": "Madrid",
+      "currency": "EUR",
+      "cities": [
+        "Madrid",
+        "Barcelona",
+        "Valencia",
+        "Seville",
+        "Zaragoza",
+        "Málaga",
+        "Murcia",
+        "Palma",
+        "Las Palmas",
+        "Bilbao",
+        "Alicante",
+        "Córdoba",
+        "Valladolid",
+        "Vigo",
+        "Gijón",
+        "L'Hospitalet de Llobregat"
+      ]
+    },
+    {
+      "code": "LK",
+      "name": "Sri Lanka",
+      "continent": "Asia",
+      "emoji": "🇱🇰",
+      "capital": "Colombo",
+      "currency": "LKR",
+      "cities": [
+        "Colombo",
+        "Dehiwala-Mount Lavinia",
+        "Moratuwa",
+        "Sri Jayawardenepura Kotte",
+        "Negombo",
+        "Kandy",
+        "Kalmunai",
+        "Vavuniya",
+        "Galle",
+        "Trincomalee"
+      ]
+    },
+    {
+      "code": "SE",
+      "name": "Sweden",
+      "continent": "Europe",
+      "emoji": "🇸🇪",
+      "capital": "Stockholm",
+      "currency": "SEK",
+      "cities": [
+        "Stockholm",
+        "Gothenburg",
+        "Malmö",
+        "Uppsala",
+        "Västerås",
+        "Örebro",
+        "Linköping",
+        "Helsingborg",
+        "Jönköping",
+        "Norrköping"
+      ]
+    },
+    {
+      "code": "CH",
+      "name": "Switzerland",
+      "continent": "Europe",
+      "emoji": "🇨🇭",
+      "capital": "Bern",
+      "currency": "CHF",
+      "cities": [
+        "Zurich",
+        "Geneva",
+        "Basel",
+        "Lausanne",
+        "Bern",
+        "Winterthur",
+        "Lucerne",
+        "St. Gallen",
+        "Lugano",
+        "Biel/Bienne"
+      ]
+    },
+    {
+      "code": "SY",
+      "name": "Syria",
+      "continent": "Asia",
+      "emoji": "🇸🇾",
+      "capital": "Damascus",
+      "currency": "SYP",
+      "cities": [
+        "Aleppo",
+        "Damascus",
+        "Homs",
+        "Latakia",
+        "Hama",
+        "Raqqa",
+        "Deir ez-Zor"
+      ]
+    },
+    {
+      "code": "TW",
+      "name": "Taiwan",
+      "continent": "Asia",
+      "emoji": "🇹🇼",
+      "capital": "Taipei",
+      "currency": "TWD",
+      "cities": [
+        "New Taipei",
+        "Kaohsiung",
+        "Taichung",
+        "Taipei",
+        "Taoyuan",
+        "Tainan",
+        "Hsinchu",
+        "Keelung",
+        "Chiayi"
+      ]
+    },
+    {
+      "code": "TZ",
+      "name": "Tanzania",
+      "continent": "Africa",
+      "emoji": "🇹🇿",
+      "capital": "Dodoma",
+      "currency": "TZS",
+      "cities": [
+        "Dar es Salaam",
+        "Mwanza",
+        "Zanzibar City",
+        "Arusha",
+        "Mbeya",
+        "Morogoro",
+        "Tanga",
+        "Dodoma",
+        "Kigoma",
+        "Moshi"
+      ]
+    },
+    {
+      "code": "TH",
+      "name": "Thailand",
+      "continent": "Asia",
+      "emoji": "🇹🇭",
+      "capital": "Bangkok",
+      "currency": "THB",
+      "cities": [
+        "Bangkok",
+        "Nonthaburi",
+        "Nakhon Ratchasima",
+        "Chiang Mai",
+        "Hat Yai",
+        "Udon Thani",
+        "Pak Kret",
+        "Khon Kaen",
+        "Chaophraya Surasak",
+        "Ubon Ratchathani",
+        "Nakhon Si Thammarat",
+        "Nakhon Sawan",
+        "Phuket"
+      ]
+    },
+    {
+      "code": "TR",
+      "name": "Turkey",
+      "continent": "Asia",
+      "emoji": "🇹🇷",
+      "capital": "Ankara",
+      "currency": "TRY",
+      "cities": [
+        "Istanbul",
+        "Ankara",
+        "Izmir",
+        "Bursa",
+        "Adana",
+        "Gaziantep",
+        "Konya",
+        "Antalya",
+        "Kayseri",
+        "Mersin",
+        "Eskişehir",
+        "Diyarbakır",
+        "Samsun",
+        "Denizli",
+        "Şanlıurfa",
+        "Malatya",
+        "Kahramanmaraş",
+        "Erzurum",
+        "Van",
+        "Batman"
+      ]
+    },
+    {
+      "code": "UA",
+      "name": "Ukraine",
+      "continent": "Europe",
+      "emoji": "🇺🇦",
+      "capital": "Kyiv",
+      "currency": "UAH",
+      "cities": [
+        "Kyiv",
+        "Kharkiv",
+        "Odesa",
+        "Dnipro",
+        "Donetsk",
+        "Zaporizhzhia",
+        "Lviv",
+        "Kryvyi Rih",
+        "Mykolaiv",
+        "Mariupol",
+        "Luhansk",
+        "Vinnytsia",
+        "Makiivka",
+        "Sevastopol",
+        "Simferopol"
+      ]
+    },
+    {
+      "code": "AE",
+      "name": "United Arab Emirates",
+      "continent": "Asia",
+      "emoji": "🇦🇪",
+      "capital": "Abu Dhabi",
+      "currency": "AED",
+      "cities": [
+        "Dubai",
+        "Abu Dhabi",
+        "Sharjah",
+        "Al Ain",
+        "Ajman",
+        "Ras Al Khaimah",
+        "Fujairah",
+        "Umm Al Quwain"
+      ]
+    },
+    {
+      "code": "GB",
+      "name": "United Kingdom",
+      "continent": "Europe",
+      "emoji": "🇬🇧",
+      "capital": "London",
+      "currency": "GBP",
+      "cities": [
+        "London",
+        "Birmingham",
+        "Manchester",
+        "Glasgow",
+        "Liverpool",
+        "Leeds",
+        "Newcastle",
+        "Sheffield",
+        "Belfast",
+        "Bristol",
+        "Nottingham",
+        "Southampton",
+        "Edinburgh",
+        "Leicester",
+        "Cardiff"
+      ]
+    },
+    {
+      "code": "US",
+      "name": "United States",
+      "continent": "Americas",
+      "emoji": "🇺🇸",
+      "capital": "Washington, D.C.",
+      "currency": "USD",
+      "cities": [
+        "New York",
+        "Los Angeles",
+        "Chicago",
+        "Houston",
+        "Phoenix",
+        "Philadelphia",
+        "San Antonio",
+        "San Diego",
+        "Dallas",
+        "San Jose",
+        "Austin",
+        "Jacksonville",
+        "Fort Worth",
+        "Columbus",
+        "San Francisco",
+        "Charlotte",
+        "Indianapolis",
+        "Seattle",
+        "Denver",
+        "Washington",
+        "Boston",
+        "El Paso",
+        "Nashville",
+        "Detroit",
+        "Oklahoma City",
+        "Portland",
+        "Las Vegas",
+        "Memphis",
+        "Louisville",
+        "Baltimore",
+        "Milwaukee",
+        "Albuquerque",
+        "Tucson",
+        "Fresno",
+        "Mesa",
+        "Sacramento",
+        "Atlanta",
+        "Kansas City",
+        "Colorado Springs",
+        "Miami",
+        "Raleigh",
+        "Omaha",
+        "Long Beach",
+        "Virginia Beach",
+        "Oakland",
+        "Minneapolis",
+        "Tulsa",
+        "Arlington",
+        "Tampa",
+        "New Orleans"
+      ]
+    },
+    {
+      "code": "UY",
+      "name": "Uruguay",
+      "continent": "Americas",
+      "emoji": "🇺🇾",
+      "capital": "Montevideo",
+      "currency": "UYU",
+      "cities": [
+        "Montevideo",
+        "Salto",
+        "Ciudad de la Costa",
+        "Paysandú",
+        "Las Piedras"
+      ]
+    },
+    {
+      "code": "UZ",
+      "name": "Uzbekistan",
+      "continent": "Asia",
+      "emoji": "🇺🇿",
+      "capital": "Tashkent",
+      "currency": "UZS",
+      "cities": [
+        "Tashkent",
+        "Namangan",
+        "Samarkand",
+        "Andijan",
+        "Nukus",
+        "Bukhara",
+        "Fergana",
+        "Qarshi",
+        "Kokand",
+        "Margilan"
+      ]
+    },
+    {
+      "code": "VE",
+      "name": "Venezuela",
+      "continent": "Americas",
+      "emoji": "🇻🇪",
+      "capital": "Caracas",
+      "currency": "VES",
+      "cities": [
+        "Caracas",
+        "Maracaibo",
+        "Valencia",
+        "Barquisimeto",
+        "Maracay",
+        "Ciudad Guayana",
+        "Maturín",
+        "Barcelona",
+        "San Cristóbal",
+        "Turmero"
+      ]
+    },
+    {
+      "code": "VN",
+      "name": "Vietnam",
+      "continent": "Asia",
+      "emoji": "🇻🇳",
+      "capital": "Hanoi",
+      "currency": "VND",
+      "cities": [
+        "Ho Chi Minh City",
+        "Hanoi",
+        "Haiphong",
+        "Cần Thơ",
+        "Da Nang",
+        "Biên Hòa",
+        "Nha Trang",
+        "Buôn Ma Thuột",
+        "Huế",
+        "Thái Nguyên",
+        "Vũng Tàu",
+        "Quy Nhơn",
+        "Hạ Long"
+      ]
+    },
+    {
+      "code": "YE",
+      "name": "Yemen",
+      "continent": "Asia",
+      "emoji": "🇾🇪",
+      "capital": "Sana'a",
+      "currency": "YER",
+      "cities": [
+        "Sana'a",
+        "Aden",
+        "Taiz",
+        "Al Hudaydah",
+        "Ibb",
+        "Mukalla",
+        "Dhamar",
+        "Amran"
+      ]
+    },
+    {
+      "code": "ZM",
+      "name": "Zambia",
+      "continent": "Africa",
+      "emoji": "🇿🇲",
+      "capital": "Lusaka",
+      "currency": "ZMW",
+      "cities": [
+        "Lusaka",
+        "Kitwe",
+        "Ndola",
+        "Kabwe",
+        "Chingola",
+        "Mufulira",
+        "Livingstone",
+        "Luanshya",
+        "Kasama",
+        "Chipata"
+      ]
+    },
+    {
+      "code": "ZW",
+      "name": "Zimbabwe",
+      "continent": "Africa",
+      "emoji": "🇿🇼",
+      "capital": "Harare",
+      "currency": "ZWL",
+      "cities": [
+        "Harare",
+        "Bulawayo",
+        "Chitungwiza",
+        "Mutare",
+        "Epworth",
+        "Gweru",
+        "Kwekwe",
+        "Kadoma",
+        "Masvingo",
+        "Chinhoyi"
+      ]
+    }
+  ]
+}

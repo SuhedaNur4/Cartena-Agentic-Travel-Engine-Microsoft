@@ -1,0 +1,563 @@
+{
+  "Kyoto": {
+    "transport_card": "ICOCA",
+    "card_info": "ICOCA is a reloadable IC card accepted on JR trains, subways, and most city buses in Kyoto. Available at station vending machines (¥2,000 deposit + initial charge).",
+    "source_url": "https://www.westjr.co.jp/global/en/travel/shopping/access/",
+    "key_routes": [
+      {
+        "from_place": "Kyoto Station",
+        "to_place": "Arashiyama",
+        "line": "JR Sagano Line",
+        "duration_minutes": 25,
+        "price": 240,
+        "currency": "JPY",
+        "source": "JR West"
+      },
+      {
+        "from_place": "Kyoto Station",
+        "to_place": "Fushimi Inari",
+        "line": "JR Nara Line",
+        "duration_minutes": 5,
+        "price": 150,
+        "currency": "JPY",
+        "source": "JR West"
+      },
+      {
+        "from_place": "Kyoto Station",
+        "to_place": "Nijo Castle",
+        "line": "Karasuma Subway Line → Tozai Line (Oike transfer)",
+        "duration_minutes": 15,
+        "price": 260,
+        "currency": "JPY",
+        "source": "Kyoto Municipal Subway"
+      },
+      {
+        "from_place": "Kyoto Station",
+        "to_place": "Kinkaku-ji (Golden Pavilion)",
+        "line": "Kyoto City Bus 205",
+        "duration_minutes": 40,
+        "price": 230,
+        "currency": "JPY",
+        "source": "Kyoto City Bus"
+      }
+    ]
+  },
+  "Tokyo": {
+    "transport_card": "Suica / PASMO",
+    "card_info": "Suica and PASMO are interchangeable IC cards accepted on all Tokyo metro, JR, and private railway lines, plus buses and many convenience stores. Available at station machines (¥500 deposit).",
+    "source_url": "https://www.jreast.co.jp/e/pass/suica.html",
+    "key_routes": [
+      {
+        "from_place": "Shinjuku Station",
+        "to_place": "Shibuya Station",
+        "line": "Yamanote Line",
+        "duration_minutes": 7,
+        "price": 160,
+        "currency": "JPY",
+        "source": "JR East"
+      },
+      {
+        "from_place": "Tokyo Station",
+        "to_place": "Akihabara",
+        "line": "Yamanote / Keihin-Tohoku Line",
+        "duration_minutes": 5,
+        "price": 140,
+        "currency": "JPY",
+        "source": "JR East"
+      },
+      {
+        "from_place": "Shinjuku Station",
+        "to_place": "Asakusa",
+        "line": "Tokyo Metro Ginza Line (via Omotesando)",
+        "duration_minutes": 30,
+        "price": 220,
+        "currency": "JPY",
+        "source": "Tokyo Metro"
+      }
+    ]
+  },
+  "Osaka": {
+    "transport_card": "ICOCA",
+    "card_info": "ICOCA card is the standard IC card for Osaka's subway and JR lines. Alternatively, Osaka Amazing Pass (1 or 2-day) offers unlimited subway rides plus attractions.",
+    "source_url": "https://www.osaka-info.jp/en/plan/getting-around/",
+    "key_routes": [
+      {
+        "from_place": "Osaka Station (Umeda)",
+        "to_place": "Dotonbori (Namba)",
+        "line": "Osaka Metro Midosuji Line",
+        "duration_minutes": 10,
+        "price": 240,
+        "currency": "JPY",
+        "source": "Osaka Metro"
+      },
+      {
+        "from_place": "Osaka (Shin-Osaka)",
+        "to_place": "Kyoto",
+        "line": "Shinkansen Hikari/Kodama",
+        "duration_minutes": 15,
+        "price": 1420,
+        "currency": "JPY",
+        "source": "JR West"
+      }
+    ]
+  },
+  "Istanbul": {
+    "transport_card": "Istanbulkart",
+    "card_info": "Istanbulkart is the city's rechargeable smart card for metro, tram, bus, funicular and ferries. Transferable between lines within 2 hours. Available at any metro station kiosk (₺70 card + initial load).",
+    "source_url": "https://www.istanbulkart.istanbul/",
+    "key_routes": [
+      {
+        "from_place": "Taksim",
+        "to_place": "Karaköy (Old City)",
+        "line": "Metro M2 → Tram T1 (Kabataş transfer)",
+        "duration_minutes": 20,
+        "price": 24,
+        "currency": "TRY",
+        "source": "İETT / Metro Istanbul"
+      },
+      {
+        "from_place": "Sultanahmet",
+        "to_place": "Grand Bazaar (Beyazıt)",
+        "line": "Tram T1",
+        "duration_minutes": 5,
+        "price": 24,
+        "currency": "TRY",
+        "source": "İETT"
+      },
+      {
+        "from_place": "Eminönü",
+        "to_place": "Kadıköy",
+        "line": "Ferry (IDO/Turyol)",
+        "duration_minutes": 25,
+        "price": 30,
+        "currency": "TRY",
+        "source": "IDO"
+      }
+    ]
+  },
+  "Ankara": {
+    "transport_card": "Ankarakart",
+    "card_info": "Ankarakart is used on metro, bus, and light rail lines in Ankara. Available at metro stations (₺50 deposit).",
+    "source_url": "https://www.ego.gov.tr/",
+    "key_routes": [
+      {
+        "from_place": "Kızılay",
+        "to_place": "Ulus",
+        "line": "Ankara Metro M1",
+        "duration_minutes": 8,
+        "price": 20,
+        "currency": "TRY",
+        "source": "EGO"
+      },
+      {
+        "from_place": "Kızılay",
+        "to_place": "Bahçelievler",
+        "line": "Ankaray (Al-1)",
+        "duration_minutes": 12,
+        "price": 20,
+        "currency": "TRY",
+        "source": "EGO"
+      }
+    ]
+  },
+  "Munich": {
+    "transport_card": "MVV Tageskarte (Day Ticket)",
+    "card_info": "MVV Tageskarte covers all U-Bahn, S-Bahn, tram, and bus lines within Munich's inner zones for one day (€9.20 for inner ring, partner ticket for groups). Bayern-Ticket valid for regional trains across Bavaria.",
+    "source_url": "https://www.mvv-muenchen.de/en/",
+    "key_routes": [
+      {
+        "from_place": "Munich Central Station (Hbf)",
+        "to_place": "Marienplatz",
+        "line": "S-Bahn S1–S8 or U-Bahn U4/U5",
+        "duration_minutes": 5,
+        "price": 370,
+        "currency": "EUR-cent",
+        "source": "MVV"
+      },
+      {
+        "from_place": "Munich Central Station (Hbf)",
+        "to_place": "Nymphenburg Palace",
+        "line": "Tram 17",
+        "duration_minutes": 15,
+        "price": 370,
+        "currency": "EUR-cent",
+        "source": "MVV"
+      },
+      {
+        "from_place": "Munich Airport (MUC)",
+        "to_place": "City Center (Hbf)",
+        "line": "S-Bahn S1 or S8",
+        "duration_minutes": 42,
+        "price": 1340,
+        "currency": "EUR-cent",
+        "source": "MVV / Munich Airport"
+      }
+    ]
+  },
+  "Berlin": {
+    "transport_card": "BVG Day Ticket (AB Zone)",
+    "card_info": "BVG Tageskarte (€10.00) covers all public transit within zones A and B for one day, including U-Bahn, S-Bahn, trams, buses and ferries. Validated by timestamp upon purchase.",
+    "source_url": "https://www.bvg.de/en",
+    "key_routes": [
+      {
+        "from_place": "Berlin Hauptbahnhof",
+        "to_place": "Alexanderplatz",
+        "line": "S-Bahn S5/S7/S75 or U-Bahn U5",
+        "duration_minutes": 8,
+        "price": 1000,
+        "currency": "EUR-cent",
+        "source": "BVG"
+      },
+      {
+        "from_place": "Alexanderplatz",
+        "to_place": "Museumsinsel",
+        "line": "Walk (~10 min) or Tram M4",
+        "duration_minutes": 12,
+        "price": 0,
+        "currency": "EUR-cent",
+        "source": "BVG"
+      }
+    ]
+  },
+  "Paris": {
+    "transport_card": "Navigo Easy (t+ ticket)",
+    "card_info": "Navigo Easy is a reloadable card for individual t+ tickets (€2.15 each) valid on all Metro lines, RER within zones 1-2, buses, and trams. Navigo Day Pass (€8.65) available for unlimited travel.",
+    "source_url": "https://www.ratp.fr/en/visite-paris/cartes-et-tickets",
+    "key_routes": [
+      {
+        "from_place": "CDG Airport",
+        "to_place": "Paris City Center (Châtelet)",
+        "line": "RER B",
+        "duration_minutes": 35,
+        "price": 1130,
+        "currency": "EUR-cent",
+        "source": "RATP / SNCF"
+      },
+      {
+        "from_place": "Eiffel Tower (Bir-Hakeim)",
+        "to_place": "Louvre (Palais Royal)",
+        "line": "Metro Line 1",
+        "duration_minutes": 12,
+        "price": 215,
+        "currency": "EUR-cent",
+        "source": "RATP"
+      }
+    ]
+  },
+  "London": {
+    "transport_card": "Oyster / Contactless",
+    "card_info": "Oyster or contactless bank card is the standard for London transit. All Underground, Elizabeth line, DLR, Overground, and most buses accept it. Daily cap applies (Zone 1-2: £8.10 per day).",
+    "source_url": "https://tfl.gov.uk/fares/how-to-pay-and-where-to-buy-tickets-and-oyster/pay-as-you-go",
+    "key_routes": [
+      {
+        "from_place": "Heathrow Airport (T2/3)",
+        "to_place": "Central London (Paddington)",
+        "line": "Elizabeth Line (Crossrail)",
+        "duration_minutes": 27,
+        "price": 1070,
+        "currency": "GBP-pence",
+        "source": "TfL"
+      },
+      {
+        "from_place": "King's Cross St. Pancras",
+        "to_place": "Covent Garden",
+        "line": "Piccadilly Line",
+        "duration_minutes": 15,
+        "price": 295,
+        "currency": "GBP-pence",
+        "source": "TfL"
+      }
+    ]
+  },
+  "Barcelona": {
+    "transport_card": "T-Casual (10 trips)",
+    "card_info": "T-Casual (€12.55) gives 10 trips valid on Metro, bus, FGC, and tram within zone 1. Transfers within 1h15m are free.",
+    "source_url": "https://www.tmb.cat/en/barcelona/fares-tickets",
+    "key_routes": [
+      {
+        "from_place": "Passeig de Gràcia",
+        "to_place": "Barceloneta Beach",
+        "line": "Metro L4 (Yellow)",
+        "duration_minutes": 12,
+        "price": 125,
+        "currency": "EUR-cent",
+        "source": "TMB"
+      }
+    ]
+  },
+  "Amsterdam": {
+    "transport_card": "OV-chipkaart",
+    "card_info": "OV-chipkaart is the Dutch transit smart card for metro, tram, bus, and some ferries. Amsterdam Day Ticket (€9.50) available for unlimited city travel.",
+    "source_url": "https://www.iamsterdam.com/en/travel-and-stay/getting-around/public-transport",
+    "key_routes": [
+      {
+        "from_place": "Amsterdam Centraal",
+        "to_place": "Rijksmuseum (Museumplein)",
+        "line": "Tram 2 or 12",
+        "duration_minutes": 15,
+        "price": 350,
+        "currency": "EUR-cent",
+        "source": "GVB"
+      }
+    ]
+  },
+  "Rome": {
+    "transport_card": "BIT (single trip) / 48h pass",
+    "card_info": "Single BIT tickets (€1.50) are valid for 100 minutes on bus, tram, and one metro trip. 48-hour tourist pass (€7.00) is recommended for multi-day visitors.",
+    "source_url": "https://www.atac.roma.it/",
+    "key_routes": [
+      {
+        "from_place": "Fiumicino Airport",
+        "to_place": "Roma Termini",
+        "line": "Leonardo Express (non-stop train)",
+        "duration_minutes": 32,
+        "price": 1400,
+        "currency": "EUR-cent",
+        "source": "Trenitalia"
+      }
+    ]
+  },
+  "Prague": {
+    "transport_card": "Lítačka / 24h pass",
+    "card_info": "Prague transit 24-hour pass (110 CZK) covers all metro, tram, and bus lines. Available at any DPP vending machine or ticket office.",
+    "source_url": "https://pid.cz/en/",
+    "key_routes": [
+      {
+        "from_place": "Prague Airport",
+        "to_place": "City Center (Náměstí Republiky)",
+        "line": "Bus 119 → Metro A",
+        "duration_minutes": 45,
+        "price": 110,
+        "currency": "CZK",
+        "source": "DPP"
+      }
+    ]
+  },
+  "Vienna": {
+    "transport_card": "Wiener Linien 24h Ticket",
+    "card_info": "24-hour ticket (€8.00) covers all U-Bahn, tram, bus, and S-Bahn within Vienna city limits. Also available as 48h (€14.10) and 72h (€17.10) tickets.",
+    "source_url": "https://www.wienerlinien.at/web/wl-en",
+    "key_routes": [
+      {
+        "from_place": "Vienna Airport (VIE)",
+        "to_place": "Wien Mitte / Landstraße",
+        "line": "City Airport Train (CAT)",
+        "duration_minutes": 16,
+        "price": 1290,
+        "currency": "EUR-cent",
+        "source": "CAT"
+      },
+      {
+        "from_place": "Stephansplatz",
+        "to_place": "Schönbrunn Palace",
+        "line": "U-Bahn U4",
+        "duration_minutes": 12,
+        "price": 240,
+        "currency": "EUR-cent",
+        "source": "Wiener Linien"
+      }
+    ]
+  },
+  "Madrid": {
+    "transport_card": "Tarjeta Multi",
+    "card_info": "Tarjeta Multi is a contactless, reloadable card (€2.50) for Metro de Madrid, EMT city buses, and ML light rail. 10-Journey ticket (€12.20) or Tourist Ticket (1-7 days from €8.40) available at all station kiosks.",
+    "source_url": "https://www.crtm.es/billetes-y-tarifas/tarjeta-multi.aspx",
+    "key_routes": [
+      {
+        "from_place": "Madrid-Barajas Airport (MAD)",
+        "to_place": "Nuevos Ministerios",
+        "line": "Metro Line 8 (Pink)",
+        "duration_minutes": 15,
+        "price": 450,
+        "currency": "EUR-cent",
+        "source": "Metro de Madrid"
+      },
+      {
+        "from_place": "Sol",
+        "to_place": "Prado Museum / Atocha",
+        "line": "Metro Line 1 or Walk (12 min)",
+        "duration_minutes": 8,
+        "price": 150,
+        "currency": "EUR-cent",
+        "source": "Metro de Madrid"
+      },
+      {
+        "from_place": "Plaza Mayor",
+        "to_place": "Royal Palace of Madrid",
+        "line": "Walking via Calle Mayor (8 min)",
+        "duration_minutes": 8,
+        "price": 0,
+        "currency": "EUR-cent",
+        "source": "EMT Madrid"
+      }
+    ]
+  },
+  "Barcelona": {
+    "transport_card": "T-Casual / Hola Barcelona Card",
+    "card_info": "T-Casual provides 10 integrated journeys (€12.15) for Zone 1 on TMB Metro, FGC, Tram, and Rodalies trains. Hola Barcelona Travel Card offers unlimited travel for 48h to 120h.",
+    "source_url": "https://www.tmb.cat/en/barcelona-transport/fares-payments",
+    "key_routes": [
+      {
+        "from_place": "Barcelona-El Prat Airport (BCN)",
+        "to_place": "Plaça de Catalunya",
+        "line": "Aerobús A1/A2 or Metro L9S",
+        "duration_minutes": 35,
+        "price": 725,
+        "currency": "EUR-cent",
+        "source": "Aerobús TMB"
+      },
+      {
+        "from_place": "Plaça de Catalunya",
+        "to_place": "Sagrada Família",
+        "line": "Metro Line L2 (Purple)",
+        "duration_minutes": 10,
+        "price": 255,
+        "currency": "EUR-cent",
+        "source": "TMB Metro"
+      },
+      {
+        "from_place": "Plaça de Catalunya",
+        "to_place": "Park Güell",
+        "line": "Metro L3 (Vallcarca) + 12 min walk",
+        "duration_minutes": 22,
+        "price": 255,
+        "currency": "EUR-cent",
+        "source": "TMB Metro"
+      }
+    ]
+  },
+  "Edinburgh": {
+    "transport_card": "Lothian & Edinburgh Trams (TapTapCap)",
+    "card_info": "Use contactless bank card or phone on Lothian Buses and Edinburgh Trams. TapTapCap automatically caps your daily fare at £4.80 for unlimited city zone travel.",
+    "source_url": "https://www.lothianbuses.com/fares-and-tickets/",
+    "key_routes": [
+      {
+        "from_place": "Edinburgh Airport (EDI)",
+        "to_place": "Princes Street / St Andrew Square",
+        "line": "Edinburgh Trams or Airlink 100 Bus",
+        "duration_minutes": 30,
+        "price": 750,
+        "currency": "GBP-pence",
+        "source": "Edinburgh Trams"
+      },
+      {
+        "from_place": "Waverley Station",
+        "to_place": "National Museum of Scotland",
+        "line": "Walk via South Bridge (7 min) or Bus 23/27",
+        "duration_minutes": 7,
+        "price": 200,
+        "currency": "GBP-pence",
+        "source": "Lothian Buses"
+      },
+      {
+        "from_place": "Princes Street",
+        "to_place": "Palace of Holyroodhouse",
+        "line": "Lothian Bus 35 / 6 or walk down Royal Mile",
+        "duration_minutes": 15,
+        "price": 200,
+        "currency": "GBP-pence",
+        "source": "Lothian Buses"
+      }
+    ]
+  },
+  "Glasgow": {
+    "transport_card": "Glasgow Subway Smartcard / ZoneCard",
+    "card_info": "Glasgow Subway inner/outer circles connect City Centre with the West End (£1.80 single / £3.30 return / £4.30 daily ticket with Smartcard). First Bus accepts contactless Tap on Tap off.",
+    "source_url": "https://www.spt.co.uk/subway/tickets/",
+    "key_routes": [
+      {
+        "from_place": "Glasgow Central / Buchanan Street",
+        "to_place": "Kelvingrove Museum / West End",
+        "line": "Glasgow Subway (Kelvinhall or Hillhead Station)",
+        "duration_minutes": 9,
+        "price": 180,
+        "currency": "GBP-pence",
+        "source": "SPT Subway"
+      },
+      {
+        "from_place": "George Square",
+        "to_place": "Glasgow Cathedral / Necropolis",
+        "line": "Walk via Cathedral Street (10 min) or Bus 41",
+        "duration_minutes": 10,
+        "price": 0,
+        "currency": "GBP-pence",
+        "source": "First Bus Glasgow"
+      }
+    ]
+  },
+  "Dublin": {
+    "transport_card": "TFI Leap Card",
+    "card_info": "Use TFI Leap Card across Dublin Bus, Luas (tram), DART, and commuter trains. The TFI 90-Minute Fare caps all journeys at €2.00 across the Dublin area.",
+    "source_url": "https://www.leapcard.ie/",
+    "key_routes": [
+      {
+        "from_place": "Dublin Airport (DUB)",
+        "to_place": "City Centre (O'Connell St / Heuston)",
+        "line": "Dublin Express 782 / Aircoach 700",
+        "duration_minutes": 30,
+        "price": 800,
+        "currency": "EUR-cent",
+        "source": "Dublin Express"
+      },
+      {
+        "from_place": "Trinity College / St Stephen's Green",
+        "to_place": "Phoenix Park",
+        "line": "Luas Red Line (to Museum / Heuston) or Dublin Bus 46A",
+        "duration_minutes": 15,
+        "price": 200,
+        "currency": "EUR-cent",
+        "source": "TFI Luas"
+      }
+    ]
+  },
+  "Sydney": {
+    "transport_card": "Opal Card / Contactless Fare Capping",
+    "card_info": "Use any contactless bank card or Opal Card across Sydney Trains, Metro, Ferries, Light Rail, and Buses. Daily and weekly fare caps apply automatically across Transport for NSW.",
+    "source_url": "https://transportnsw.info/tickets-fares",
+    "key_routes": [
+      {
+        "from_place": "Sydney Airport (SYD)",
+        "to_place": "Central Station / Circular Quay",
+        "line": "Airport Link Train (T8 Line)",
+        "duration_minutes": 15,
+        "price": 1950,
+        "currency": "AUD-cent",
+        "source": "Sydney Trains"
+      },
+      {
+        "from_place": "Circular Quay",
+        "to_place": "Taronga Zoo / Manly Beach",
+        "line": "F1 Ferry (Manly) or F2 Ferry (Taronga Zoo)",
+        "duration_minutes": 12,
+        "price": 800,
+        "currency": "AUD-cent",
+        "source": "Sydney Ferries"
+      }
+    ]
+  },
+  "Osaka": {
+    "transport_card": "ICOCA",
+    "card_info": "ICOCA is accepted on all Osaka Metro lines, JR West trains, and private railways (Hankyu, Nankai, Kintetsu). Available at major station vending machines. Basic city bus fare is ¥210.",
+    "source_url": "https://www.westjr.co.jp/global/en/travel/shopping/access/",
+    "key_routes": [
+      {
+        "from_place": "Osaka (Shin-Osaka) Station",
+        "to_place": "Dotonbori / Namba",
+        "line": "Osaka Metro Midosuji Line",
+        "duration_minutes": 18,
+        "price": 280,
+        "currency": "JPY",
+        "source": "Osaka Metro"
+      },
+      {
+        "from_place": "Osaka Castle",
+        "to_place": "Dotonbori",
+        "line": "Osaka Metro Chuo Line + Midosuji Line",
+        "duration_minutes": 20,
+        "price": 280,
+        "currency": "JPY",
+        "source": "Osaka Metro"
+      }
+    ]
+  }
+}
