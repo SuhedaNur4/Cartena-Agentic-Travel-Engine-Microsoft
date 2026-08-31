@@ -509,6 +509,111 @@ async def generator_node(
     return state
 
 
+def _synthesize_fallback_day(
+    day_number: int,
+    city: str,
+    used_pois: set[str] | None = None,
+) -> Day:
+    """Synthesizes a valid, category-grounded fallback day for missing days."""
+    from backend.domain.models.itinerary import ActivityBlock, Day, MealSuggestion
+    from backend.domain.models.trip_request import BudgetLevel
+    from pathlib import Path
+    import json
+
+    if used_pois is None:
+        used_pois = set()
+
+    canonical_path = Path(__file__).resolve().parents[4] / "data" / "canonical_pois.json"
+    act_pois = []
+    din_pois = []
+    if canonical_path.exists():
+        try:
+            with open(canonical_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            norm_city = city.lower().split(",")[0].strip()
+            city_pois = data.get(norm_city, [])
+            for p in city_pois:
+                sub = p.get("sub_category", "")
+                if sub == "activity" and p.get("name", "").lower() not in used_pois:
+                    act_pois.append(p)
+                elif sub == "dining" and p.get("name", "").lower() not in used_pois:
+                    din_pois.append(p)
+        except Exception:
+            pass
+
+    def _get_act(idx: int, slot: str) -> ActivityBlock:
+        if idx < len(act_pois):
+            p = act_pois[idx]
+            used_pois.add(p["name"].lower())
+            return ActivityBlock(
+                description=f"Explore {p['name']}, a prominent landmark in {city}.",
+                location=p["name"],
+                why_recommended=f"Iconic {p.get('category', 'attraction')} in {city}.",
+                duration_estimate="2-3 hours",
+                city=city,
+                lat=p.get("latitude"),
+                lon=p.get("longitude"),
+                is_verified=True,
+            )
+        fallbacks = {
+            "morning": (f"Visit cultural highlights and historic landmarks in {city}.", f"{city} Historic Center"),
+            "afternoon": (f"Stroll through scenic districts and discover local arts in {city}.", f"{city} Arts Quarter"),
+            "evening": (f"Enjoy the evening atmosphere and culinary scene in {city}.", f"{city} Waterfront Promenade"),
+        }
+        desc, loc = fallbacks.get(slot, (f"Explore {city} {slot} highlights.", f"{city} Center"))
+        return ActivityBlock(
+            description=desc,
+            location=loc,
+            why_recommended=f"Essential {slot} exploration in {city}.",
+            duration_estimate="2 hours",
+            city=city,
+        )
+
+    morning = _get_act(0, "morning")
+    afternoon = _get_act(1, "afternoon")
+    evening = _get_act(2, "evening")
+
+    b_ven = din_pois[0]["name"] if len(din_pois) > 0 else ""
+    b_lat = din_pois[0].get("latitude") if len(din_pois) > 0 else None
+    b_lon = din_pois[0].get("longitude") if len(din_pois) > 0 else None
+
+    l_ven = din_pois[1]["name"] if len(din_pois) > 1 else ""
+    l_lat = din_pois[1].get("latitude") if len(din_pois) > 1 else None
+    l_lon = din_pois[1].get("longitude") if len(din_pois) > 1 else None
+
+    d_ven = din_pois[2]["name"] if len(din_pois) > 2 else ""
+    d_lat = din_pois[2].get("latitude") if len(din_pois) > 2 else None
+    d_lon = din_pois[2].get("longitude") if len(din_pois) > 2 else None
+
+    return Day(
+        day_number=day_number,
+        title=f"{city} Highlights & Cultural Discovery",
+        city=city,
+        morning=morning,
+        afternoon=afternoon,
+        evening=evening,
+        meals=MealSuggestion(
+            breakfast=f"Breakfast at {b_ven}" if b_ven else f"Breakfast in {city}",
+            lunch=f"Lunch at {l_ven}" if l_ven else f"Lunch in {city}",
+            dinner=f"Dinner at {d_ven}" if d_ven else f"Dinner in {city}",
+            breakfast_venue=b_ven,
+            lunch_venue=l_ven,
+            dinner_venue=d_ven,
+            breakfast_lat=b_lat,
+            breakfast_lon=b_lon,
+            lunch_lat=l_lat,
+            lunch_lon=l_lon,
+            dinner_lat=d_lat,
+            dinner_lon=d_lon,
+        ),
+        budget_estimate=BudgetLevel.MEDIUM,
+        tips=[
+            f"Check opening hours for popular attractions in {city}.",
+            f"Use local public transit or walk between attractions in {city}.",
+        ],
+    )
+
+
 # ── Node 5: Parser ────────────────────────────────────────────────────────────
 
 
@@ -578,12 +683,28 @@ async def parser_node(
             
             if not segment_expected_days:
                 segment_expected_days = list(range(1, state.request.duration_days + 1))
+
+            sorted_targets = sorted(list(state.target_days))
+            # If the LLM returned exactly len(sorted_targets) days but numbered them from 1, map their day_numbers
+            if len(parsed_itinerary.days) == len(sorted_targets):
+                for idx, t_day in enumerate(sorted_targets):
+                    parsed_itinerary.days[idx].day_number = t_day
                 
             for d in segment_expected_days:
                 if d in state.target_days:
                     new_day = next(
                         (nd for nd in parsed_itinerary.days if nd.day_number == d), None
                     )
+                    if not new_day:
+                        # Fallback: check by targeted index
+                        try:
+                            t_idx = sorted_targets.index(d)
+                            if t_idx < len(parsed_itinerary.days):
+                                cand = parsed_itinerary.days[t_idx]
+                                cand.day_number = d
+                                new_day = cand
+                        except (ValueError, IndexError):
+                            pass
                     
                     is_empty = False
                     if new_day:
@@ -593,17 +714,24 @@ async def parser_node(
                             and not new_day.evening.description.strip()
                         )
 
-                    if new_day and not is_empty:
+                    is_duplicate_of_old = False
+                    if new_day and state.original_itinerary:
+                        for od in state.original_itinerary.days:
+                            if (
+                                od.day_number != d
+                                and od.morning.description.strip()
+                                and od.morning.description.strip() == new_day.morning.description.strip()
+                            ):
+                                is_duplicate_of_old = True
+                                break
+
+                    if new_day and not is_empty and not is_duplicate_of_old:
+                        new_day.day_number = d
                         merged_days.append(new_day)
                     else:
-                        # LLM was asked to fix this day but didn't return it (or returned an empty day).
-                        # Do NOT silently re-insert the original broken day — that
-                        # causes an infinite repair loop. Log a warning and skip it;
-                        # the validator will flag it again and drive the next attempt.
                         logger.warning(
-                            "Repair targeted Day %d but LLM did not return a valid day block (empty=%s). "
-                            "Skipping re-insertion of broken original day to avoid infinite loop.",
-                            d, is_empty
+                            "Repair targeted Day %d but LLM did not return a valid unique day block (empty=%s, dup=%s).",
+                            d, is_empty, is_duplicate_of_old
                         )
                 else:
                     # Use previously valid day
@@ -953,7 +1081,7 @@ async def finalize_node(
                     "id": itinerary_id,
                     "day": dataclasses.asdict(new_day),
                     "kb_miss": state.kb_miss,
-                    "is_complete": True,
+                    "is_complete": state.original_itinerary.is_complete(),
                 }
             )
         else:
@@ -970,7 +1098,7 @@ async def finalize_node(
                 "id": itinerary_id,
                 "kb_miss": state.kb_miss,
                 "day_count": len(state.itinerary.days),
-                "is_complete": True,
+                "is_complete": state.itinerary.is_complete(),
             }
         )
 

@@ -529,6 +529,24 @@ class StateGraphEngine:
                                 affected_city = getattr(d, "city", None)
                                 if affected_city:
                                     break
+                    if not affected_city and state.constraints and "expected_day_mapping" in state.constraints:
+                        for td in (vr.target_days or []):
+                            if td in state.constraints["expected_day_mapping"]:
+                                affected_city = state.constraints["expected_day_mapping"][td]
+                                break
+                    if not affected_city and state.request and getattr(state.request, "allocations", None):
+                        curr = 1
+                        for c, cnt in state.request.allocations.items():
+                            for td in (vr.target_days or []):
+                                if curr <= td < curr + cnt:
+                                    affected_city = c
+                                    break
+                            if affected_city:
+                                break
+                            curr += cnt
+                    if not affected_city and state.request and state.request.destinations:
+                        affected_city = state.request.destinations[-1]
+
                     if affected_city:
                         state.target_city = affected_city
                         
@@ -558,10 +576,20 @@ class StateGraphEngine:
                     global_repair_attempts += 1
                     
                 if global_repair_attempts >= state.max_repairs and not vr.is_valid:
-                    error_msg = "Global validation failed after MAX_REPAIR_ATTEMPTS. Violations: " + " | ".join(vr.hard_violations)
-                    yield {"type": "error", "message": error_msg}
-                    await _save_trace("FAILED")
-                    return
+                    if state.itinerary and state.itinerary.days:
+                        logger.warning(
+                            "Global repair loop exhausted after %d attempts. Proceeding with best-effort itinerary.",
+                            global_repair_attempts,
+                        )
+                        state.emit({
+                            "type": "stage",
+                            "name": "Repair Exhausted - Proceeding with generated itinerary",
+                        })
+                    else:
+                        error_msg = "Global validation failed after MAX_REPAIR_ATTEMPTS. Violations: " + " | ".join(vr.hard_violations)
+                        yield {"type": "error", "message": error_msg}
+                        await _save_trace("FAILED")
+                        return
             
             # Finalize node for global save
             await save_checkpoint("finalize")

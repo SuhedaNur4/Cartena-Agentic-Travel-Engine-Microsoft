@@ -18,7 +18,7 @@ without touching any external API contract.
 from __future__ import annotations
 
 import logging
-from typing import TYPE_CHECKING, AsyncIterator
+from typing import TYPE_CHECKING, AsyncIterator, Any
 
 from backend.application.ports.embedding_port import IEmbeddingClient
 from backend.application.ports.itinerary_repo_port import IItineraryRepository
