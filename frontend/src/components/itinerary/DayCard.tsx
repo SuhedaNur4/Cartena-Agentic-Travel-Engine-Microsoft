@@ -20,16 +20,24 @@ const TIME_SLOTS: {
 
 const CLAY_SCENES: { keywords: string[]; src: string; label: string }[] = [
   { keywords: ['turkey', 'türkiye', 'istanbul', 'antalya', 'cappadocia', 'kapadokya', 'izmir', 'alaçatı', 'bodrum', 'kaş', 'fethiye', 'kemer', 'göreme'], src: '/clay-turkey.jpg', label: 'Turkish & Mediterranean scene' },
-  { keywords: ['africa', 'afrika', 'egypt', 'cairo', 'morocco', 'marrakech', 'safari', 'kenya', 'tanzania', 'south africa', 'cape town', 'zanzibar', 'nairobi'], src: '/clay-africa.jpg', label: 'African safari & landscape scene' },
-  { keywords: ['america', 'usa', 'united states', 'new york', 'nyc', 'san francisco', 'los angeles', 'california', 'las vegas', 'miami', 'chicago', 'canada', 'brazil', 'mexico', 'latin america'], src: '/clay-america.jpg', label: 'American landmark scene' },
-  { keywords: ['japan', 'kyoto', 'tokyo', 'osaka', 'nara', 'hiroshima', 'hokkaido'], src: '/clay-japan.jpg', label: 'Japan scene' },
-  { keywords: ['thailand', 'bangkok', 'chiang mai', 'bali', 'lombok', 'phuket', 'asia', 'vietnam'], src: '/clay-asia.jpg', label: 'Asia scene' },
+  { keywords: ['africa', 'afrika', 'egypt', 'cairo', 'morocco', 'marrakech', 'safari', 'kenya', 'tanzania', 'south africa', 'cape town', 'zanzibar', 'nairobi', 'desert', 'sahara', 'dubai', 'uae', 'qatar', 'doha', 'saudi', 'riyadh'], src: '/clay-africa.jpg', label: 'African safari & desert scene' },
+  { keywords: ['america', 'usa', 'united states', 'new york', 'nyc', 'san francisco', 'los angeles', 'california', 'las vegas', 'miami', 'chicago', 'canada', 'brazil', 'mexico', 'latin america', 'sydney', 'australia', 'melbourne'], src: '/clay-america.jpg', label: 'American & global landmark scene' },
+  { keywords: ['japan', 'kyoto', 'tokyo', 'osaka', 'nara', 'hiroshima', 'hokkaido', 'fuji'], src: '/clay-japan.jpg', label: 'Japan scene' },
+  { keywords: ['thailand', 'bangkok', 'chiang mai', 'bali', 'lombok', 'phuket', 'asia', 'vietnam', 'singapore', 'korea', 'seoul'], src: '/clay-asia.jpg', label: 'Asia scene' },
   { keywords: ['beach', 'island', 'maldives', 'hawaii', 'caribbean', 'cancun', 'bora bora'], src: '/clay-beach.jpg', label: 'Beach scene' },
-  { keywords: ['paris', 'france', 'london', 'uk', 'europe', 'rome', 'italy', 'spain', 'barcelona', 'berlin', 'amsterdam'], src: '/clay-europe.jpg', label: 'European city scene' },
-  { keywords: ['germany', 'munich', 'switzerland', 'austria', 'mountain', 'hiking', 'alps'], src: '/clay-mountain.jpg', label: 'Mountain scene' },
+  { keywords: [
+      'paris', 'france', 'london', 'uk', 'england', 'europe', 'rome', 'italy', 'spain', 'barcelona', 'madrid', 'seville', 'valencia',
+      'berlin', 'germany', 'munich', 'münchen', 'frankfurt', 'hamburg', 'cologne',
+      'amsterdam', 'netherlands', 'holland', 'vienna', 'austria', 'prague', 'czech', 'budapest', 'hungary',
+      'dublin', 'ireland', 'edinburgh', 'glasgow', 'scotland', 'lisbon', 'porto', 'portugal',
+      'zurich', 'geneva', 'switzerland', 'brussels', 'belgium', 'copenhagen', 'denmark', 'stockholm', 'sweden',
+      'oslo', 'norway', 'helsinki', 'finland', 'warsaw', 'krakow', 'poland', 'athens', 'greece', 'santorini',
+      'belgrade', 'dubrovnik', 'croatia'
+    ], src: '/clay-europe.jpg', label: 'European city scene' },
+  { keywords: ['mountain', 'hiking', 'alps', 'dolomites', 'everest', 'trekking', 'ski', 'snowboard'], src: '/clay-mountain.jpg', label: 'Mountain scene' },
   { keywords: ['camp', 'camping', 'forest', 'nature', 'national park', 'yellowstone', 'stars'], src: '/clay-camping.jpg', label: 'Nature scene' },
 ]
-const DEFAULT_CLAY = '/clay-loading.jpg'
+const DEFAULT_CLAY = '/clay-europe.jpg'
 
 function getClayScene(city?: string, destination?: string): { src: string; label: string } {
   const text = [city, destination].filter(Boolean).join(' ').toLowerCase()
@@ -38,7 +46,7 @@ function getClayScene(city?: string, destination?: string): { src: string; label
       return { src: scene.src, label: scene.label }
     }
   }
-  return { src: DEFAULT_CLAY, label: 'Travel scene' }
+  return { src: DEFAULT_CLAY, label: 'European & world travel scene' }
 }
 
 interface DayCardProps {
@@ -49,7 +57,10 @@ interface DayCardProps {
   itineraryStartDate?: string
 }
 
-function mapsUrl(location: string, destination?: string): string {
+function mapsUrl(location: string, destination?: string, lat?: number, lon?: number): string {
+  if (typeof lat === 'number' && typeof lon === 'number' && !isNaN(lat) && !isNaN(lon)) {
+    return `https://www.google.com/maps/search/?api=1&query=${lat},${lon}`
+  }
   const query = destination ? `${location}, ${destination}` : location
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`
 }
@@ -576,7 +587,7 @@ export function DayCard({
                   <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', alignItems: 'center' }}>
                     {slot.location && (
                       <a
-                        href={mapsUrl(slot.location, cityLabel)}
+                        href={mapsUrl(slot.location, cityLabel, slot.lat, slot.lon)}
                         target="_blank"
                         rel="noopener noreferrer"
                         style={{
@@ -666,12 +677,15 @@ export function DayCard({
                     const rawMealDesc = day.meals[meal]
                     const venueKey = `${meal}_venue` as keyof typeof day.meals
                     const venueName = day.meals[venueKey] as string | undefined
-                    const verifiedKey = `${meal}_verified` as keyof typeof day.meals
-                    const isVerified = day.meals[verifiedKey]
 
                     if (!rawMealDesc && !venueName) return null
 
-                    const { cleanText: mealDesc, price: mealPrice } = extractPriceAndClean(rawMealDesc || '')
+                    const { cleanText: rawClean, price: mealPrice } = extractPriceAndClean(rawMealDesc || '')
+                    // Strip duplicate venue prefix from notes if present
+                    let mealDesc = rawClean
+                    if (venueName && mealDesc.toLowerCase().startsWith(venueName.toLowerCase())) {
+                      mealDesc = mealDesc.slice(venueName.length).replace(/^[\s\—\–\-\:\,]+/, '').trim()
+                    }
                     
                     const mealClayThemes = {
                       breakfast: {
@@ -728,29 +742,34 @@ export function DayCard({
                                 💰 {mealPrice}
                               </span>
                             )}
-                            {isVerified && (
-                              <span style={{ background: '#DCFCE7', color: '#15803D', fontSize: '0.65rem', fontWeight: 800, padding: '2px 6px', borderRadius: '6px', border: '1px solid rgba(34, 197, 94, 0.3)' }}>
-                                VERIFIED
-                              </span>
-                            )}
                           </div>
                         </div>
 
-                        {venueName && (
-                          <div style={{ fontWeight: 800, fontSize: '0.94rem', color: theme.venueColor, marginTop: '2px' }}>
-                            {venueName}
-                          </div>
-                        )}
-
-                        {mealDesc && (
-                          <div style={{ fontSize: '0.84rem', color: '#334155', lineHeight: 1.45, fontWeight: 500 }}>
-                            {mealDesc}
+                        {venueName ? (
+                          <>
+                            <div style={{ fontWeight: 800, fontSize: '0.94rem', color: theme.venueColor, marginTop: '2px' }}>
+                              {venueName}
+                            </div>
+                            {mealDesc && (
+                              <div style={{ fontSize: '0.84rem', color: '#334155', lineHeight: 1.45, fontWeight: 500 }}>
+                                {mealDesc}
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          <div style={{ fontStyle: 'italic', fontSize: '0.82rem', color: '#64748B', marginTop: '2px' }}>
+                            No verified dining recommendation available
                           </div>
                         )}
 
                         {venueName && (
                           <a
-                            href={mapsUrl(venueName, cityLabel)}
+                            href={mapsUrl(
+                              venueName,
+                              cityLabel,
+                              day.meals[`${meal}_lat` as keyof typeof day.meals] as number | undefined,
+                              day.meals[`${meal}_lon` as keyof typeof day.meals] as number | undefined
+                            )}
                             target="_blank"
                             rel="noopener noreferrer"
                             style={{
@@ -820,6 +839,8 @@ export function DayCard({
 
           <ClayWeather
             cityName={cityLabel || destination}
+            lat={day.morning?.lat ?? day.afternoon?.lat ?? day.evening?.lat ?? undefined}
+            lon={day.morning?.lon ?? day.afternoon?.lon ?? day.evening?.lon ?? undefined}
             dayNumber={day.day_number}
             startDate={(() => {
               if (itineraryStartDate) {
@@ -864,22 +885,50 @@ export function DayCard({
 
               const processSlot = (slotObj: any, prefix: string) => {
                 if (!slotObj) return
-                if (slotObj.location) {
+                const label = slotObj.location || (slotObj.description ? extractLocations(slotObj.description)[0] : '')
+                if (label) {
                   markers.push({
-                    label: `${prefix}: ${slotObj.location}`,
-                    query: slotObj.location,
-                    lat: slotObj.lat,
-                    lon: slotObj.lon,
+                    label: `${prefix}: ${label}`,
+                    query: label,
+                    lat: typeof slotObj.lat === 'number' && !isNaN(slotObj.lat) ? slotObj.lat : undefined,
+                    lon: typeof slotObj.lon === 'number' && !isNaN(slotObj.lon) ? slotObj.lon : undefined,
                   })
-                } else if (slotObj.description) {
-                  const locs = extractLocations(slotObj.description)
-                  locs.forEach((loc) => markers.push({ label: `${prefix}: ${loc}`, query: loc }))
                 }
               }
 
               processSlot(day.morning, 'Morning')
               processSlot(day.afternoon, 'Afternoon')
               processSlot(day.evening, 'Evening')
+
+              if (day.meals) {
+                if (day.meals.breakfast_venue || (typeof day.meals.breakfast_lat === 'number' && typeof day.meals.breakfast_lon === 'number')) {
+                  const bName = day.meals.breakfast_venue || 'Breakfast'
+                  markers.push({
+                    label: `Breakfast: ${bName}`,
+                    query: bName,
+                    lat: typeof day.meals.breakfast_lat === 'number' && !isNaN(day.meals.breakfast_lat) ? day.meals.breakfast_lat : undefined,
+                    lon: typeof day.meals.breakfast_lon === 'number' && !isNaN(day.meals.breakfast_lon) ? day.meals.breakfast_lon : undefined,
+                  })
+                }
+                if (day.meals.lunch_venue || (typeof day.meals.lunch_lat === 'number' && typeof day.meals.lunch_lon === 'number')) {
+                  const lName = day.meals.lunch_venue || 'Lunch'
+                  markers.push({
+                    label: `Lunch: ${lName}`,
+                    query: lName,
+                    lat: typeof day.meals.lunch_lat === 'number' && !isNaN(day.meals.lunch_lat) ? day.meals.lunch_lat : undefined,
+                    lon: typeof day.meals.lunch_lon === 'number' && !isNaN(day.meals.lunch_lon) ? day.meals.lunch_lon : undefined,
+                  })
+                }
+                if (day.meals.dinner_venue || (typeof day.meals.dinner_lat === 'number' && typeof day.meals.dinner_lon === 'number')) {
+                  const dName = day.meals.dinner_venue || 'Dinner'
+                  markers.push({
+                    label: `Dinner: ${dName}`,
+                    query: dName,
+                    lat: typeof day.meals.dinner_lat === 'number' && !isNaN(day.meals.dinner_lat) ? day.meals.dinner_lat : undefined,
+                    lon: typeof day.meals.dinner_lon === 'number' && !isNaN(day.meals.dinner_lon) ? day.meals.dinner_lon : undefined,
+                  })
+                }
+              }
 
               if (markers.length > 0) {
                 return (

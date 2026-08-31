@@ -79,6 +79,12 @@ export interface MealSuggestion {
   breakfast_verified?: boolean
   lunch_verified?: boolean
   dinner_verified?: boolean
+  breakfast_lat?: number
+  breakfast_lon?: number
+  lunch_lat?: number
+  lunch_lon?: number
+  dinner_lat?: number
+  dinner_lon?: number
 }
 
 export interface Day {

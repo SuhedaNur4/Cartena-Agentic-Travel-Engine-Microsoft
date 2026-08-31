@@ -79,6 +79,21 @@ const CITY_FALLBACK_COORDS: Record<string, [number, number]> = {
   milan: [45.4642, 9.1900],
   dubrovnik: [42.6507, 18.0944],
   budapest: [47.4979, 19.0402],
+  edinburgh: [55.9533, -3.1883],
+  glasgow: [55.8642, -4.2518],
+  dublin: [53.3498, -6.2603],
+  manchester: [53.4808, -2.2426],
+  seville: [37.3891, -5.9845],
+  valencia: [39.4699, -0.3763],
+  porto: [41.1579, -8.6291],
+  zurich: [47.3769, 8.5417],
+  geneva: [46.2044, 6.1432],
+  stockholm: [59.3293, 18.0686],
+  oslo: [59.9139, 10.7522],
+  copenhagen: [55.6761, 12.5683],
+  helsinki: [60.1699, 24.9384],
+  warsaw: [52.2297, 21.0122],
+  krakow: [50.0647, 19.9450],
 
   // Americas & Africa
   'new york': [40.7128, -74.0060],
@@ -131,11 +146,13 @@ function MapAutoRecenter({ coords, bounds }: { coords: [number, number]; bounds?
     map.invalidateSize()
     if (bounds && bounds.length > 1) {
       try {
-        map.fitBounds(bounds, { padding: [35, 35], maxZoom: 15 })
+        map.fitBounds(bounds, { padding: [40, 40], maxZoom: 15 })
       } catch {
         map.setView(coords, 13)
       }
-    } else {
+    } else if (bounds && bounds.length === 1) {
+      map.setView(bounds[0], 14)
+    } else if (coords && typeof coords[0] === 'number' && typeof coords[1] === 'number' && !isNaN(coords[0]) && !isNaN(coords[1])) {
       map.setView(coords, 13)
     }
   }, [coords, bounds, map])
@@ -151,10 +168,14 @@ interface MapWidgetProps {
 
 export function MapWidget({ destination, markers = [], daily_routes = [], travel_legs }: MapWidgetProps) {
   const primaryCity = destination.split(',')[0].trim()
+  const isValidCoord = (lat?: number, lon?: number) => typeof lat === 'number' && typeof lon === 'number' && !isNaN(lat) && !isNaN(lon)
   
   // Find first marker with valid lat/lon if available
-  const firstMarkerWithCoords = daily_routes.flatMap(r => r.markers).find(m => m.lat && m.lon) || markers.find(m => m.lat && m.lon)
-  const initialCoord = getInitialCityCoords(primaryCity) || (firstMarkerWithCoords && firstMarkerWithCoords.lat && firstMarkerWithCoords.lon ? [firstMarkerWithCoords.lat, firstMarkerWithCoords.lon] as [number, number] : [41.0082, 28.9784])
+  const firstMarkerWithCoords = daily_routes.flatMap(r => r.markers).find(m => isValidCoord(m.lat, m.lon)) || markers.find(m => isValidCoord(m.lat, m.lon))
+  const cityFallback = getInitialCityCoords(primaryCity)
+  const initialCoord = (firstMarkerWithCoords && isValidCoord(firstMarkerWithCoords.lat, firstMarkerWithCoords.lon))
+    ? [firstMarkerWithCoords.lat!, firstMarkerWithCoords.lon!] as [number, number]
+    : (cityFallback || [55.9533, -3.1883])
 
   const [coords, setCoords] = useState<[number, number]>(initialCoord)
   const [routeCoords, setRouteCoords] = useState<[number, number][]>([])
@@ -182,65 +203,51 @@ export function MapWidget({ destination, markers = [], daily_routes = [], travel
           return [parseFloat(data[0].lat), parseFloat(data[0].lon)]
         }
       } catch {
-        return offline
+        // network error
       }
       return offline
     }
 
     const loadMapData = async () => {
-      // 1. If travel_legs exists, fetch coords for all cities in the sequence
+      // 1. Multi-city routes with travel legs
       if (travel_legs && travel_legs.length > 0) {
-        const cities: string[] = []
-        travel_legs.forEach((leg) => {
-          if (!cities.includes(leg.from_destination)) cities.push(leg.from_destination)
-          if (!cities.includes(leg.to_destination)) cities.push(leg.to_destination)
-        })
+        const uniqueCities = Array.from(
+          new Set([
+            ...travel_legs.map((l) => l.from_destination),
+            ...travel_legs.map((l) => l.to_destination),
+          ])
+        )
 
-        const resolvedCoords: [number, number][] = []
-        const cMarkers: { name: string; pos: [number, number] }[] = []
-
-        for (const city of cities) {
+        const resolvedCities: { name: string; pos: [number, number] }[] = []
+        for (const city of uniqueCities) {
           const c = await fetchCoordsForCity(city)
-          if (c) {
-            resolvedCoords.push(c)
-            cMarkers.push({ name: city, pos: c })
-          }
+          if (c) resolvedCities.push({ name: city, pos: c })
         }
 
-        if (active) {
-          if (resolvedCoords.length > 0) {
-            setRouteCoords(resolvedCoords)
-            setCityMarkers(cMarkers)
-            setCoords(resolvedCoords[0])
-          }
+        if (active && resolvedCities.length > 0) {
+          setCityMarkers(resolvedCities)
+          setRouteCoords(resolvedCities.map((c) => c.pos))
+          setCoords(resolvedCities[0].pos)
         }
         return
       }
 
-      // 2. Default: fetch center for destination
-      const cityCenter = await fetchCoordsForCity(primaryCity)
-      const baseLat = cityCenter ? cityCenter[0] : initialCoord[0]
-      const baseLon = cityCenter ? cityCenter[1] : initialCoord[1]
-
-      if (active) {
-        setCoords([baseLat, baseLon])
-      }
-
-      // 3. Geocode POIs for daily_routes with smart offset fallback
+      // 2. Daily routes with activity & dining markers
       if (daily_routes && daily_routes.length > 0) {
-        const newRoutes = []
+        const baseCoord = (await fetchCoordsForCity(primaryCity)) || getInitialCityCoords(primaryCity)
         let routeLats = 0
         let routeLons = 0
         let routePtsCount = 0
+        const newRoutes = []
 
         for (const route of daily_routes) {
           const newMarkers = []
           for (let mIdx = 0; mIdx < route.markers.length; mIdx++) {
             const m = route.markers[mIdx]
-            if (m.lat && m.lon) {
-              newMarkers.push({ label: m.label, lat: m.lat, lon: m.lon })
-              routeLats += m.lat
-              routeLons += m.lon
+            if (isValidCoord(m.lat, m.lon)) {
+              newMarkers.push({ label: m.label, lat: m.lat!, lon: m.lon! })
+              routeLats += m.lat!
+              routeLons += m.lon!
               routePtsCount++
             } else if (m.query) {
               let pc: [number, number] | null = null
@@ -250,16 +257,12 @@ export function MapWidget({ destination, markers = [], daily_routes = [], travel
                 pc = null
               }
 
-              // Fallback to offset around city center if geocoding yields nothing
-              const offsetLat = baseLat + ((mIdx === 0 ? 0.008 : mIdx === 1 ? -0.006 : 0.004) * (mIdx + 1))
-              const offsetLon = baseLon + ((mIdx === 0 ? -0.007 : mIdx === 1 ? 0.009 : -0.004) * (mIdx + 1))
-              const finalLat = pc ? pc[0] : offsetLat
-              const finalLon = pc ? pc[1] : offsetLon
-
-              newMarkers.push({ label: m.label, lat: finalLat, lon: finalLon })
-              routeLats += finalLat
-              routeLons += finalLon
-              routePtsCount++
+              if (pc && isValidCoord(pc[0], pc[1])) {
+                newMarkers.push({ label: m.label, lat: pc[0], lon: pc[1] })
+                routeLats += pc[0]
+                routeLons += pc[1]
+                routePtsCount++
+              }
             }
           }
           newRoutes.push({ day: route.day, markers: newMarkers })
@@ -269,6 +272,8 @@ export function MapWidget({ destination, markers = [], daily_routes = [], travel
           setResolvedDailyRoutes(newRoutes)
           if (routePtsCount > 0 && !travel_legs) {
             setCoords([routeLats / routePtsCount, routeLons / routePtsCount])
+          } else if (baseCoord) {
+            setCoords(baseCoord)
           }
         }
       } else {
@@ -364,10 +369,22 @@ export function MapWidget({ destination, markers = [], daily_routes = [], travel
                   <Popup>
                     <div style={{ fontFamily: '"DM Sans", sans-serif', padding: '4px' }}>
                       <span style={{ fontWeight: 800, color: colors[i % colors.length], fontSize: '0.85rem' }}>
-                        {i === 0 ? '🌅 Morning' : i === 1 ? '☀️ Afternoon' : '🌙 Evening'}
+                        {m.label.startsWith('Breakfast:')
+                          ? '🥐 Breakfast'
+                          : m.label.startsWith('Lunch:')
+                          ? '🍱 Lunch'
+                          : m.label.startsWith('Dinner:')
+                          ? '🍷 Dinner'
+                          : m.label.startsWith('Morning:')
+                          ? '🌅 Morning'
+                          : m.label.startsWith('Afternoon:')
+                          ? '☀️ Afternoon'
+                          : m.label.startsWith('Evening:')
+                          ? '🌙 Evening'
+                          : `📍 Stop ${i + 1}`}
                       </span>
                       <div style={{ fontWeight: 600, fontSize: '0.9rem', color: '#0F172A', marginTop: '2px' }}>
-                        {m.label.replace(/^Morning:\s*|^Afternoon:\s*|^Evening:\s*/, '')}
+                        {m.label.replace(/^(?:Morning|Afternoon|Evening|Breakfast|Lunch|Dinner):\s*/, '')}
                       </div>
                     </div>
                   </Popup>
