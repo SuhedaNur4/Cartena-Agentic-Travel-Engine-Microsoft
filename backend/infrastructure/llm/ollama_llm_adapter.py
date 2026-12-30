@@ -14,6 +14,7 @@ from typing import AsyncIterator
 from openai import AsyncOpenAI
 
 from backend.application.ports.llm_port import ILLMClient
+from backend.core.exceptions import LLMUnavailableError
 
 logger = logging.getLogger(__name__)
 
@@ -138,7 +139,9 @@ class OllamaLLMAdapter(ILLMClient):
                     )
                     logger.info("Total generation latency: %.2f seconds", total_time)
         except Exception as e:
+            # An empty or cut answer must not pass for a finished one
             logger.warning("Ollama stream error (%s).", e)
+            raise LLMUnavailableError(f"Ollama stream failed: {type(e).__name__}") from e
         finally:
             if response is not None:
                 try:
