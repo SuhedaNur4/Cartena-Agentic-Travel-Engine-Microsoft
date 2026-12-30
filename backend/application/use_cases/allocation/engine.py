@@ -11,9 +11,14 @@ independent of LLM latency.
 
 import logging
 import dataclasses
+from backend.core.exceptions import ValidationError
 from backend.domain.models.trip_request import TripRequest
 
 logger = logging.getLogger(__name__)
+
+
+class AllocationError(ValidationError, ValueError):
+    """Raised when the user's day allocation does not fit the trip."""
 
 
 class AllocationEngine:
@@ -60,19 +65,19 @@ class AllocationEngine:
         total_days: int,
     ):
         if not allocations:
-            raise ValueError("Allocations dictionary is empty.")
+            raise AllocationError("Allocations dictionary is empty.")
         sum_days = 0
         for dest in destinations:
             if dest not in allocations:
-                raise ValueError(f"Destination {dest} is missing from allocations.")
+                raise AllocationError(f"Destination {dest} is missing from allocations.")
             days = allocations[dest]
             if not isinstance(days, int) or days <= 0:
-                raise ValueError(
+                raise AllocationError(
                     f"Destination {dest} has invalid days {days}. Must be > 0."
                 )
             sum_days += days
         if sum_days != total_days:
-            raise ValueError(
+            raise AllocationError(
                 f"Total allocated days ({sum_days}) does not match trip duration ({total_days})."
             )
 

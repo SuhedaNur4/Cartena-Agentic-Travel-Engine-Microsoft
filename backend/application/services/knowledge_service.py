@@ -5,6 +5,7 @@ Orchestrates destination resolution and knowledge retrieval across multiple prov
 
 import logging
 
+from backend.core.exceptions import ValidationError
 from backend.infrastructure.knowledge_base.resolver import DestinationResolver
 from backend.application.ports.knowledge_provider import IDestinationKnowledgeProvider
 from backend.domain.models.destination import KnowledgeDocument, ResolvedDestination
@@ -12,7 +13,7 @@ from backend.domain.models.destination import KnowledgeDocument, ResolvedDestina
 logger = logging.getLogger(__name__)
 
 
-class DestinationResolutionError(Exception):
+class DestinationResolutionError(ValidationError, RuntimeError):
     """Raised when a destination cannot be resolved or found in any KB."""
 
     pass
