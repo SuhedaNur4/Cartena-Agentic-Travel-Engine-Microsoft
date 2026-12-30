@@ -3,39 +3,46 @@
 from __future__ import annotations
 
 from datetime import date
+from typing import Annotated
 
-from pydantic import BaseModel, Field, field_validator, model_validator
+from pydantic import BaseModel, Field, StringConstraints, model_validator
 
+from backend.domain.models.trip_context import TransportMode
 from backend.domain.models.trip_request import BudgetLevel, Interest
 
 
+# A trip lasts at most 30 days, so it cannot have more stops than that
+MAX_STOPS = 30
+ShortText = Annotated[str, StringConstraints(max_length=200)]
+
+
 class TravelLegDTO(BaseModel):
-    from_destination: str
-    from_country: str
-    to_destination: str
-    to_country: str
-    transport_mode: str = "auto"
-    departure_airport: str | None = None
-    arrival_airport: str | None = None
+    from_destination: ShortText
+    from_country: ShortText
+    to_destination: ShortText
+    to_country: ShortText
+    transport_mode: TransportMode = TransportMode.AUTO
+    departure_airport: ShortText | None = None
+    arrival_airport: ShortText | None = None
 
 
 class TripContextDTO(BaseModel):
-    origin_city: str
-    origin_country: str
-    return_city: str | None = None
-    return_country: str | None = None
+    origin_city: ShortText
+    origin_country: ShortText
+    return_city: ShortText | None = None
+    return_country: ShortText | None = None
     departure_date: date | None = None
     return_date: date | None = None
-    departure_airport: str | None = None
-    return_airport: str | None = None
-    travel_legs: list[TravelLegDTO] = Field(default_factory=list)
+    departure_airport: ShortText | None = None
+    return_airport: ShortText | None = None
+    travel_legs: list[TravelLegDTO] = Field(default_factory=list, max_length=MAX_STOPS)
 
 
 class TripRequestDTO(BaseModel):
     """Input DTO for the /generate endpoint. Validated before reaching the use case."""
 
     destination: str | None = Field(default=None, max_length=100, examples=["Paris"])
-    destinations: list[str] | None = Field(default=None, examples=[["Tokyo", "Kyoto"]])
+    destinations: list[ShortText] | None = Field(default=None, max_length=MAX_STOPS, examples=[["Tokyo", "Kyoto"]])
     duration_days: int = Field(..., ge=1, le=30, examples=[5])
     budget: BudgetLevel = Field(..., examples=[BudgetLevel.MEDIUM])
     interests: list[Interest] = Field(
@@ -44,16 +51,16 @@ class TripRequestDTO(BaseModel):
     notes: str = Field(
         default="", max_length=500, examples=["Traveling with kids, vegetarian"]
     )
-    title: str | None = None
+    title: ShortText | None = None
     start_date: date | None = Field(
         default=None,
         examples=["2025-08-15"],
         description="Optional trip start date (ISO 8601). Used to fetch weather forecast.",
     )
 
-    allocation_mode: str = Field(default="AI", examples=["USER", "AI"])
-    allocations: dict[str, int] = Field(
-        default_factory=dict, examples=[{"Tokyo": 2, "Kyoto": 3}]
+    allocation_mode: str = Field(default="AI", max_length=20, examples=["USER", "AI"])
+    allocations: dict[ShortText, int] = Field(
+        default_factory=dict, max_length=MAX_STOPS, examples=[{"Tokyo": 2, "Kyoto": 3}]
     )
     trip_context: TripContextDTO | None = None
 
@@ -77,7 +84,6 @@ class TripRequestDTO(BaseModel):
         from backend.domain.models.trip_context import (
             TripContext,
             TravelLeg,
-            TransportMode,
         )
 
         tc = None
@@ -88,7 +94,7 @@ class TripRequestDTO(BaseModel):
                     from_country=leg.from_country,
                     to_destination=leg.to_destination,
                     to_country=leg.to_country,
-                    transport_mode=TransportMode(leg.transport_mode),
+                    transport_mode=leg.transport_mode,
                     departure_airport=leg.departure_airport,
                     arrival_airport=leg.arrival_airport,
                 )
@@ -128,8 +134,8 @@ class MarkCompletedRequestDTO(BaseModel):
 
 
 class ReplanRequestDTO(BaseModel):
-    reason: str | None = None
+    reason: str | None = Field(default=None, max_length=1000)
 
 
 class ResumeRequestDTO(BaseModel):
-    resolution_id: str
+    resolution_id: ShortText

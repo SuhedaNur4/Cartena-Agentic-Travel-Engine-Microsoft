@@ -2,7 +2,7 @@
 Router for Travel Memory (Visited Places).
 """
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
 
 from backend.domain.models.visited_place import VisitedPlace
@@ -107,7 +107,7 @@ async def remove_visited_place(place_id: str, container=Depends(_get_container))
 
 
 @router.get("/search")
-async def search_location(q: str, container=Depends(_get_container)):
+async def search_location(q: str = Query(..., min_length=1, max_length=200), container=Depends(_get_container)):
     """Geographic search endpoint using GeocodingService"""
     from backend.application.services.geocoding_service import GeocodingService
 
