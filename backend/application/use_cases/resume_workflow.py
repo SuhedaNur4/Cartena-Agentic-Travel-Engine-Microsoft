@@ -12,6 +12,7 @@ import logging
 from typing import AsyncIterator
 
 from backend.application.ports.checkpoint_repo_port import ICheckpointRepository
+from backend.core.exceptions import public_error_message
 
 logger = logging.getLogger(__name__)
 
@@ -90,4 +91,4 @@ class ResumeWorkflowUseCase:
 
         except Exception as exc:  # noqa: BLE001
             logger.exception("ResumeWorkflowUseCase error: %s", exc)
-            yield {"type": "error", "message": str(exc)}
+            yield {"type": "error", "message": public_error_message(exc)}

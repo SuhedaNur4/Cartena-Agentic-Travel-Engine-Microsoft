@@ -28,6 +28,7 @@ from backend.application.ports.vector_store_port import IVectorStore
 from backend.application.use_cases.state_graph import StateGraphEngine
 from backend.application.use_cases.allocation.engine import AllocationEngine
 from backend.application.services.knowledge_service import KnowledgeService
+from backend.core.exceptions import public_error_message
 from backend.domain.models.trip_request import TripRequest
 
 if TYPE_CHECKING:
@@ -162,4 +163,4 @@ class GenerateItineraryUseCase:
                 yield event
         except Exception as exc:  # noqa: BLE001
             logger.exception("GenerateItineraryUseCase unhandled error: %s", exc)
-            yield {"type": "error", "message": str(exc)}
+            yield {"type": "error", "message": public_error_message(exc)}

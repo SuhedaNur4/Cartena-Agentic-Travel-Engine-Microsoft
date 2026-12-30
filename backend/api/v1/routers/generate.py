@@ -19,6 +19,7 @@ from backend.api.dependencies import get_generate_use_case, get_destination_reso
 from backend.api.schemas.requests import TripRequestDTO
 from backend.application.use_cases.generate_itinerary import GenerateItineraryUseCase
 from backend.application.ports.place_resolver_port import IPlaceResolver
+from backend.core.exceptions import public_error_message
 from backend.domain.services.trip_context_validator import TripContextValidator
 from backend.domain.services.destination_resolver import DestinationResolver
 from backend.infrastructure.observability.metrics import GenerationMetric, get_metrics_collector
@@ -150,15 +151,10 @@ async def generate_itinerary(
                 completed_successfully = False
                 exc = exception_holder[0]
                 logger.exception(f"[GENERATION ERROR] request_id={request_id} unhandled error: %s", exc)
-                clean_message = "An error occurred during itinerary generation. Please try again."
-                raw_msg = str(exc)
-                if raw_msg and "\\" not in raw_msg and "/" not in raw_msg and len(raw_msg) < 150:
-                    clean_message = raw_msg
-
                 error_event = {
                     "type": "error",
                     "error_type": "GENERATION_FAILURE",
-                    "message": clean_message,
+                    "message": public_error_message(exc),
                     "stage": getattr(exc, "stage", "unknown"),
                     "request_id": request_id,
                 }
@@ -179,7 +175,7 @@ async def generate_itinerary(
             status = "SUCCESS" if completed_successfully and not exception_holder else (
                 "CANCELLED" if was_cancelled else "FAILED"
             )
-            err_msg = str(exception_holder[0]) if exception_holder else None
+            err_msg = type(exception_holder[0]).__name__ if exception_holder else None
             metric = GenerationMetric(
                 request_id=request_id,
                 destinations=trip_request.destinations,

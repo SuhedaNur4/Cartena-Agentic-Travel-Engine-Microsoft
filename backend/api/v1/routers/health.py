@@ -42,13 +42,14 @@ async def health_check(request: Request) -> HealthResponseDTO:
             )
             return ok
         except Exception as e:
+            logger.warning("Health check failed: %s", e)
             lat = (time.monotonic() - t0) * 1000
             get_metrics_collector().record_provider_event(
                 ProviderHealthMetric(
                     provider="ollama",
                     status="OFFLINE",
                     latency_ms=round(lat, 2),
-                    error=str(e),
+                    error=type(e).__name__,
                 )
             )
             return False
@@ -68,13 +69,14 @@ async def health_check(request: Request) -> HealthResponseDTO:
             )
             return ok
         except Exception as e:
+            logger.warning("Health check failed: %s", e)
             lat = (time.monotonic() - t0) * 1000
             get_metrics_collector().record_provider_event(
                 ProviderHealthMetric(
                     provider="embeddings",
                     status="OFFLINE",
                     latency_ms=round(lat, 2),
-                    error=str(e),
+                    error=type(e).__name__,
                 )
             )
             return False
@@ -100,13 +102,14 @@ async def health_check(request: Request) -> HealthResponseDTO:
             )
             return ok, doc_count
         except Exception as e:
+            logger.warning("Health check failed: %s", e)
             lat = (time.monotonic() - t0) * 1000
             get_metrics_collector().record_provider_event(
                 ProviderHealthMetric(
                     provider="chroma",
                     status="OFFLINE",
                     latency_ms=round(lat, 2),
-                    error=str(e),
+                    error=type(e).__name__,
                 )
             )
             return False, 0

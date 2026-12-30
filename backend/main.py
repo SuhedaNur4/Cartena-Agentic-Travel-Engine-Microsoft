@@ -30,7 +30,7 @@ from backend.api.v1.routers import (
 )
 from backend.core.config import settings
 from backend.core.container import build as build_container
-from backend.core.exceptions import CartenaError
+from backend.core.exceptions import CartenaError, public_error_message
 from backend.core.logging import setup_logging
 from backend.api.middleware.correlation import CorrelationIdMiddleware
 from backend.infrastructure.knowledge_base import loader
@@ -150,7 +150,7 @@ def create_app() -> FastAPI:
         )
         return JSONResponse(
             status_code=status_code,
-            content={"error": type(exc).__name__, "detail": str(exc)},
+            content={"error": type(exc).__name__, "detail": public_error_message(exc)},
         )
 
     # ── Routers ───────────────────────────────────────────────────────────────
