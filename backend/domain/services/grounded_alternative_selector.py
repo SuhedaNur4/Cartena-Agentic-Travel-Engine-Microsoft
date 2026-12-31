@@ -29,7 +29,7 @@ CATEGORY_COMPATIBILITY_MAP: dict[str, set[str]] = {
     "park": {"park", "garden", "nature_reserve", "nature"},
     "garden": {"garden", "park", "nature_reserve", "nature"},
     "nature": {"park", "garden", "nature_reserve", "beach", "viewpoint", "waterfall", "nature"},
-    "attraction": {"attraction", "viewpoint", "monument", "historic", "theme_park"},
+    "attraction": {"attraction", "viewpoint", "monument", "historic", "theme_park", "culture"},
     "shopping": {"shopping", "marketplace", "market", "shop"},
     "restaurant": {"restaurant", "bistro", "meyhane", "eatery", "cafe", "food"},
     "bistro": {"bistro", "restaurant", "cafe", "eatery"},
@@ -140,7 +140,13 @@ def sanitize_dining_notes(notes: str) -> str:
     cleaned = notes.strip()
     # Strip leading numbers/prices like "30; ~$20/person - " or "30; "
     cleaned = re.sub(r'^\s*\d+\s*[\;\,\-]\s*', '', cleaned)
-    cleaned = re.sub(r'^\s*[\~\$\€\£\¥\d\/\w\s\(\)]*person[\)\;\,\-]*\s*', '', cleaned, flags=re.IGNORECASE)
+    # Only a leading price: a looser pattern also ate the notes in front of "$15/person"
+    cleaned = re.sub(
+        r'^\s*\(?\s*[~$€£¥]*\s*\d+(?:\s*[-–]\s*[$€£¥]?\d+)?\s*[$€£¥]?\s*(?:/|per\s)\s*person\s*[);,\-–—]*\s*',
+        '',
+        cleaned,
+        flags=re.IGNORECASE,
+    )
     # Strip generic prefixes like "Local restaurant - " or "Traditional restaurant - "
     cleaned = re.sub(r'^(?:Local|Traditional|Authentic|Popular|Famous|Nearby)\s+(?:restaurant|cafe|café|bistro|eatery)\s*[\—\–\-\:\,]\s*', '', cleaned, flags=re.IGNORECASE)
     return cleaned.strip()

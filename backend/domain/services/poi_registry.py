@@ -79,6 +79,41 @@ def are_tokens_semantically_equivalent(t1: str, t2: str) -> bool:
     return synonyms.get(t1) == t2
 
 
+def _single_word_match_is_safe(cand_norm: str, norm_query: str) -> bool:
+    """
+    Extra check for candidates with one distinctive word ("Blue Mosque" -> "blue").
+    Loose similarity alone would accept "opera" for "Perla", and one shared word
+    would accept "Blue Note Jazz Club" for "Blue Mosque".
+    """
+    word = next(iter(extract_content_tokens(cand_norm)))
+    query_content = extract_content_tokens(norm_query)
+    if not any(
+        q == word or (q[:3] == word[:3] and are_tokens_semantically_equivalent(word, q))
+        for q in query_content
+    ):
+        return False
+    if len(query_content) == 1:
+        return True
+    # The query says more than the name does, so its type word must agree as well.
+    type_words = {t for t in cand_norm.split() if t in GENERIC_STOPWORDS and len(t) > 3}
+    query_words = norm_query.split()
+    return all(
+        any(are_tokens_semantically_equivalent(t, q) for q in query_words) for t in type_words
+    )
+
+
+# "Upper Belvedere" is not "Lower Belvedere", however alike the names are
+_OPPOSITES = (
+    ("upper", "lower"), ("north", "south"), ("east", "west"), ("old", "new"), ("eski", "yeni"),
+    ("grand", "petit"), ("great", "little"), ("great", "small"), ("buyuk", "kucuk"),
+)
+
+
+def _are_opposites(norm_a: str, norm_b: str) -> bool:
+    a, b = set(norm_a.split()), set(norm_b.split())
+    return any((x in a - b and y in b - a) or (y in a - b and x in b - a) for x, y in _OPPOSITES)
+
+
 class POIRegistry:
     def __init__(self, pois: list[NormalizedPOI]):
         self._pois = list(pois) if pois else []
@@ -124,9 +159,10 @@ class POIRegistry:
             return None
 
         query_content = extract_content_tokens(norm_query)
+        pois = [p for p in self._pois if not _are_opposites(normalize_poi_name(p.name), norm_query)]
 
         # 1. Exact raw or exact normalized match
-        for p in self._pois:
+        for p in pois:
             if p.name.lower().strip() == name.lower().strip():
                 return p
             if normalize_poi_name(p.name) == norm_query:
@@ -141,7 +177,7 @@ class POIRegistry:
         # Example: "Louvre Museum" (content: {"louvre"}) vs "Musée du Louvre" (content: {"louvre"})
         # Example: "Royal Palace of Madrid" vs "Palacio Real de Madrid"
         if query_content and norm_query not in CITY_NAMES:
-            for p in self._pois:
+            for p in pois:
                 cand_norm = normalize_poi_name(p.name)
                 cand_content = extract_content_tokens(cand_norm)
                 if cand_content:
@@ -150,7 +186,9 @@ class POIRegistry:
                         c_tok for c_tok in cand_content
                         if any(are_tokens_semantically_equivalent(c_tok, q_tok) for q_tok in query_content)
                     }
-                    if len(matched_cand_tokens) == len(cand_content):
+                    if len(matched_cand_tokens) == len(cand_content) and (
+                        len(cand_content) > 1 or _single_word_match_is_safe(cand_norm, norm_query)
+                    ):
                         # Ensure candidate content is not just a generic city name
                         if not (len(cand_content) == 1 and next(iter(cand_content)) in CITY_NAMES):
                             return p
@@ -158,7 +196,7 @@ class POIRegistry:
                         return p
 
         # 3. High-confidence substring match (requires significant length ratio)
-        for p in self._pois:
+        for p in pois:
             cand_norm = normalize_poi_name(p.name)
             if len(norm_query) >= 6 and len(cand_norm) >= 6:
                 ratio = min(len(norm_query), len(cand_norm)) / max(len(norm_query), len(cand_norm))
@@ -166,7 +204,7 @@ class POIRegistry:
                     return p
 
         # 4. Strict fuzzy match
-        poi_map = {normalize_poi_name(p.name): p for p in self._pois}
+        poi_map = {normalize_poi_name(p.name): p for p in pois}
         poi_norm_names = list(poi_map.keys())
         matches = difflib.get_close_matches(norm_query, poi_norm_names, n=1, cutoff=threshold)
 
@@ -189,7 +227,7 @@ class POIRegistry:
                     if len(clean_part) >= 4 and clean_part.lower() not in CITY_NAMES:
                         norm_sub = normalize_poi_name(clean_part)
                         sub_content = extract_content_tokens(norm_sub)
-                        for p in self._pois:
+                        for p in pois:
                             if p.name.lower().strip() == clean_part.lower() or normalize_poi_name(p.name) == norm_sub:
                                 return p
                             p_content = extract_content_tokens(normalize_poi_name(p.name))
