@@ -32,6 +32,11 @@ class IVectorStore(ABC):
         ...  # pragma: no cover
 
     @abstractmethod
+    async def delete_except(self, keep_ids: set[str]) -> int:
+        """Removes every chunk whose ID is not in `keep_ids`. Returns the number removed."""
+        ...  # pragma: no cover
+
+    @abstractmethod
     async def retrieve(
         self,
         query_vector: list[float],

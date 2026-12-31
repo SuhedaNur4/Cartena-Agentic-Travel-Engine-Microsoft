@@ -34,6 +34,11 @@ class FakeVectorStore(IVectorStore):
             by_id[c.id] = c
         self._chunks = list(by_id.values())
 
+    async def delete_except(self, keep_ids: set[str]) -> int:
+        before = len(self._chunks)
+        self._chunks = [c for c in self._chunks if c.id in keep_ids]
+        return before - len(self._chunks)
+
     def _matching(self, city: str | None) -> list[KnowledgeChunk]:
         if city is None:
             return self._chunks

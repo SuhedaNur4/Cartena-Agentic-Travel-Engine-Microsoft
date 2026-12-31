@@ -83,6 +83,18 @@ class ChromaAdapter(IVectorStore):
         await loop.run_in_executor(None, _do_upsert)
         logger.info("Upserted %d chunks into ChromaDB.", len(chunks))
 
+    async def delete_except(self, keep_ids: set[str]) -> int:
+        await self._ensure_ready()
+
+        def _do_delete() -> int:
+            stale = [i for i in self._collection.get(include=[])["ids"] if i not in keep_ids]
+            if stale:
+                self._collection.delete(ids=stale)
+            return len(stale)
+
+        loop = asyncio.get_event_loop()
+        return await loop.run_in_executor(None, _do_delete)
+
     async def retrieve(
         self,
         query_vector: list[float],

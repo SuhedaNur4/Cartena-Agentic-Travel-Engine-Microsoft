@@ -74,5 +74,12 @@ class IngestionService:
             return 0
 
         await self._vector_store.upsert(valid_chunks, valid_embeddings)
+
+        # IDs are content hashes, so an edited entry leaves its old text behind.
+        # Skip the cleanup after a partial run to keep the previous index usable.
+        if len(valid_chunks) == len(chunks):
+            removed = await self._vector_store.delete_except({c.id for c in chunks})
+            if removed:
+                logger.info("Removed %d stale KB chunks.", removed)
         logger.info("Ingestion complete. %d chunks indexed.", len(valid_chunks))
         return len(valid_chunks)
