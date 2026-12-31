@@ -7,7 +7,7 @@ Zero external dependencies — stdlib only.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from enum import Enum
 from typing import TYPE_CHECKING
 
@@ -69,6 +69,12 @@ class TripRequest:
             raise ValueError("Trip duration must be between 1 and 30 days.")
         if not self.interests:
             raise ValueError("At least one interest must be selected.")
+        if isinstance(self.start_date, str):
+            object.__setattr__(self, "start_date", date.fromisoformat(self.start_date))
+
+    def date_of_day(self, day_number: int) -> date | None:
+        """Calendar date of a trip day, or None for a trip without a start date."""
+        return self.start_date and self.start_date + timedelta(days=day_number - 1)
 
     @property
     def query_text(self) -> str:

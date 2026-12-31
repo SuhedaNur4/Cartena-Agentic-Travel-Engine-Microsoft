@@ -27,6 +27,19 @@ class ActivityBlock:
     is_verified: bool = False
     lat: float | None = None
     lon: float | None = None
+    # Places visited after this one in the same slot, in order. They have none of their own.
+    more_stops: list[ActivityBlock] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        # Saved plans and checkpoints hold the stops as plain objects
+        self.more_stops = [
+            stop if isinstance(stop, ActivityBlock) else ActivityBlock(**stop) for stop in self.more_stops
+        ]
+
+    @property
+    def stops(self) -> list[ActivityBlock]:
+        """Every place of the slot, in order."""
+        return [self, *self.more_stops]
 
 
 @dataclass
@@ -64,6 +77,12 @@ class Day:
     # Evidence-based fields (set by TransportResearchService, not LLM)
     city: str = ""  # Which city this day is in
     local_transport: str = ""  # Intra-city transport guidance (LLM prose from evidence)
+    venues_fixed: bool = False  # A blank slot stays blank instead of showing an unused venue
+
+    @property
+    def stops(self) -> list[ActivityBlock]:
+        """Every place of the day, in the order of the visits."""
+        return [*self.morning.stops, *self.afternoon.stops, *self.evening.stops]
 
 
 @dataclass
