@@ -5,10 +5,18 @@ import httpx
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from backend.application.ports.poi_discovery_port import IPOIDiscovery
-from backend.domain.models.poi import DiscoveredPOI, POISearchQuery
+from backend.core.exceptions import MapUnavailableError
+from backend.domain.models.poi import CANONICAL_PROVIDER, DiscoveredPOI, POISearchQuery
 from backend.domain.models.place import CanonicalPlace
+from backend.domain.services.city import city_key
+from backend.domain.services.closures import is_open
+from backend.domain.services.poi_processing import _haversine_km, normalize_poi_name
 
 logger = logging.getLogger(__name__)
+
+# A map entry of the same kind this close to a closed place is that place
+CLOSED_PLACE_KM = 0.15
+
 
 class CachedPOIProvider(IPOIDiscovery):
     """
@@ -42,7 +50,8 @@ class CachedPOIProvider(IPOIDiscovery):
         intent_str = ",".join(sorted(query.intent_keywords)) if query.intent_keywords else ""
         lat = round(query.location.latitude, 4) if query.location.latitude else 0.0
         lon = round(query.location.longitude, 4) if query.location.longitude else 0.0
-        return f"{lat}_{lon}_{cat_str}_{intent_str}_{query.radius_meters}"
+        source = "_live" if query.skip_catalog else ""
+        return f"{lat}_{lon}_{cat_str}_{intent_str}_{query.radius_meters}{source}"
 
     def _load(self, key: str, query: POISearchQuery) -> list[DiscoveredPOI] | None:
         try:
@@ -94,28 +103,40 @@ class CachedPOIProvider(IPOIDiscovery):
         except Exception as e:
             logger.error(f"Error saving POI cache: {e}")
 
+    @staticmethod
+    def _catalogue(city: str) -> list[dict]:
+        seed_file = Path("backend/data/canonical_pois.json")
+        if not seed_file.exists():
+            return []
+        # Exact city match only: substring matching mapped "Kastamonu" to "kas" (Kaş).
+        return json.loads(seed_file.read_text(encoding="utf-8")).get(city_key(city), [])
+
+    def _without_closed(self, found: list[DiscoveredPOI], query: POISearchQuery) -> list[DiscoveredPOI]:
+        """The live map also lists places the catalogue knows to be closed, often under another name."""
+        closed = [i for i in self._catalogue(query.location.name) if not is_open(i, query.visit_date)]
+
+        def is_closed(poi: DiscoveredPOI) -> bool:
+            return any(
+                normalize_poi_name(poi.name) == normalize_poi_name(item["name"])
+                or poi.category == item["category"] and _haversine_km(
+                    poi.latitude, poi.longitude, item["latitude"], item["longitude"]
+                ) <= CLOSED_PLACE_KM
+                for item in closed
+            )
+
+        return [poi for poi in found if not is_closed(poi)]
+
     def _load_canonical(self, query: POISearchQuery) -> list[DiscoveredPOI]:
         try:
-            import json
-            import unicodedata
-            from pathlib import Path
-            seed_file = Path("backend/data/canonical_pois.json")
-            if not seed_file.exists():
-                return []
-            with open(seed_file, "r", encoding="utf-8") as f:
-                seed_data = json.load(f)
-            dest_raw = query.location.name.lower()
-            dest_clean = "".join([c for c in unicodedata.normalize("NFKD", dest_raw) if not unicodedata.combining(c)])
-            canonical_items = []
-            for key, items in seed_data.items():
-                if key in dest_raw or key in dest_clean or any(part.strip() == key for part in dest_raw.split(",")):
-                    canonical_items.extend(items)
-                    break
+            key = city_key(query.location.name)
+            canonical_items = self._catalogue(query.location.name)
             results = []
-            for item in canonical_items:
+            for position, item in enumerate(canonical_items):
+                if not is_open(item, query.visit_date):
+                    continue
                 poi = DiscoveredPOI(
-                    id=f"canonical:{dest_clean}/{item['name'].lower().replace(' ', '_')}",
-                    provider="canonical_osm",
+                    id=f"canonical:{key}/{item['name'].lower().replace(' ', '_')}",
+                    provider=CANONICAL_PROVIDER,
                     name=item["name"],
                     category=item.get("category", "attraction"),
                     latitude=float(item["latitude"]),
@@ -131,6 +152,7 @@ class CachedPOIProvider(IPOIDiscovery):
                     district=None,
                     country_code=None,
                     business_status="operational",
+                    notability=len(canonical_items) - position,  # the best known are listed first
                 )
                 results.append(poi)
             return results
@@ -139,19 +161,17 @@ class CachedPOIProvider(IPOIDiscovery):
             return []
 
     async def search(self, query: POISearchQuery) -> list[DiscoveredPOI]:
+        # The catalog is a local file: it needs no cache, which would only hide new entries
+        canonical = [] if query.skip_catalog else self._load_canonical(query)
+        if len(canonical) >= 5:
+            logger.info(f"Canonical catalog HIT for {query.location.name} ({len(canonical)} items)")
+            return canonical
+
         cache_key = self._generate_cache_key(query)
-        
         cached = self._load(cache_key, query)
         if cached is not None and len(cached) > 0:
             logger.info(f"POI cache HIT: {cache_key}")
-            return cached
-            
-        # Fast path: check verified canonical catalog first
-        canonical = self._load_canonical(query)
-        if canonical and len(canonical) >= 5:
-            logger.info(f"Canonical catalog HIT for {query.location.name} ({len(canonical)} items)")
-            self._save(cache_key, canonical, query.location.name)
-            return canonical
+            return self._without_closed(cached, query)
 
         logger.info(f"POI cache MISS: {cache_key}")
         
@@ -159,10 +179,14 @@ class CachedPOIProvider(IPOIDiscovery):
             results = await self.inner.search(query)
             if results:
                 self._save(cache_key, results, query.location.name)
-                return results
+                return self._without_closed(results, query)
             if canonical:
                 self._save(cache_key, canonical, query.location.name)
             return canonical or []
+        except MapUnavailableError:
+            if canonical:
+                return canonical
+            raise
         except httpx.HTTPStatusError as e:
             if e.response.status_code in (429, 503, 504):
                 logger.warning(f"Overpass rate-limited ({e.response.status_code}). Using canonical seed fallback.")
