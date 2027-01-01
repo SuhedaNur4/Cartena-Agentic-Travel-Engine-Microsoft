@@ -8,12 +8,18 @@ Assembles the RAG-augmented prompt string from structured inputs.
 from __future__ import annotations
 
 import logging
+import re
 import time
+from collections.abc import Iterable
 
 from backend.domain.models.trip_request import BudgetLevel, TripRequest
 from backend.domain.services import constraint_map as _constraint_map
 
 logger = logging.getLogger(__name__)
+
+MEALS = ("Breakfast", "Lunch", "Dinner")
+# " - Name (category), address" as written by planner_node
+_DINING_LINE = re.compile(r"^\s*-\s*(.+?)(?:\s+\([a-z_ ]+\)(?:,.*)?)?$")
 
 # ── Prompt template ────────────────────────────────────────────────────────────
 
@@ -24,8 +30,10 @@ You are Cartena, an expert travel itinerary planner. Your task is to write high-
 - Focus strictly on generating the requested day-by-day travel plan.
 - Start directly with "Day 1: " and generate all requested days and sections completely.
 - LANGUAGE: Write all place names, restaurant names, and descriptions in ENGLISH / Latin script.
-- VENUE SELECTION: Select daytime activities (Morning, Afternoon, Evening) from the recommended attractions list, and meals (Breakfast, Lunch, Dinner) from the recommended eateries list. Use exact place names as provided.
+- VENUE SELECTION: Select daytime activities (Morning, Afternoon, Evening) from the recommended attractions list, and meals (Breakfast, Lunch, Dinner) from the [DINING] list of the same day. Use exact place names as provided.
+- RESTAURANTS: When a meal line already names a restaurant, keep that name and fill in only the food and price. Never swap in another restaurant.
 - VARIETY: Recommend distinct attractions and dining spots for each slot without repeating venues.
+- EVENING: Never put a museum, palace or covered bazaar in the Evening slot (closed). Use towers, squares, viewpoints, waterfronts or lively districts.
 - PRICE ESTIMATES: Provide realistic price estimates in USD (e.g., '(Free)', '(~$10)', 'Breakfast: Bakery — Pastry & coffee (~$5/person)').
 - Keep descriptions concise and practical. Do not output coordinates or distances.
 
@@ -48,6 +56,30 @@ You are Cartena, an expert travel itinerary planner. Your task is to write high-
   - [one practical tip]
 - Write exactly the number of days requested. Do not stop early.
 - Keep each activity description to one short sentence.
+"""
+
+_PLANNED_SYSTEM_PROMPT = """\
+You are Cartena, a travel writer. The places, restaurants, order and times of a trip are already decided. \
+You only write one short sentence about each place.
+
+[RULES]
+- Answer in English with exactly the lines of the format you are given, in the same order.
+- Keep every place and restaurant name exactly as written. Never add, swap or leave out one.
+- Replace each [sentence] with one sentence of 8 to 20 words on what a visitor sees or does there. \
+Say something particular to that place. Do not mention the other places.
+- Replace each [dish] with a typical dish or drink, 2 to 6 words.
+- Replace [tip] with one practical tip for the day.
+- Never write prices, times, opening hours, ticket or transport details, distances or any other figures.
+- Start directly with "Day". No introduction, no closing remarks.
+"""
+
+_PLANNED_USER_TEMPLATE = """\
+Trip to {destination}. Interests: {interests}.
+Wishes of the traveller: {notes}
+{knowledge}{weather}
+Fill in this format:
+
+{skeleton}
 """
 
 _USER_TEMPLATE = """\
@@ -106,6 +138,8 @@ def build(
     day_to_city: dict[int, str] | None = None,
     target_city: str = "",
     is_repair: bool = False,
+    venues_to_avoid: Iterable[str] = (),
+    day_plans: dict[int, dict[str, list[str]]] | None = None,
 ) -> tuple[str, str]:
     """
     RAG + evidence destekli prompt üretir.
@@ -116,6 +150,12 @@ def build(
     t0 = time.monotonic()
 
     dest_str = target_city if target_city else ", ".join(request.destinations)
+    if day_plans and target_days and all(day in day_plans for day in target_days):
+        return _PLANNED_SYSTEM_PROMPT, _planned_prompt(
+            request, dest_str, target_days, day_plans, day_to_city or {},
+            facts=[] if chunks_are_off_topic else rag_chunks, weather=online_context or [],
+        )
+
     if not rag_chunks:
         knowledge_header = _NO_KNOWLEDGE_HEADER.format(destination=dest_str)
         rag_context = ""
@@ -143,14 +183,15 @@ def build(
     if (daily_poi_context or daily_dining_context) and target_days:
         poi_context_block = (
             f"\n[RECOMMENDED PLACES FOR {dest_str.upper()}]\n"
-            f"Select daytime activities from the list below and authentic local eateries for meals.\n"
+            f"Select daytime activities from [ACTIVITIES] and meals from [DINING] below.\n"
             f"RULES:\n"
             f"1. For Morning/Afternoon/Evening: prioritize selecting from [ACTIVITIES] list for that day. Never use cafes/restaurants for main activities.\n"
-            f"2. For Breakfast/Lunch/Dinner: prioritize selecting from [DINING] list for that day.\n"
-            f"3. If specific database venues are limited for an interest (e.g. culture/nature), recommend prominent genuine landmarks, scenic coastal viewpoints, beaches, old town districts, traditional architecture, or authentic regional dining in {dest_str}.\n"
+            f"2. For Breakfast/Lunch/Dinner: keep the restaurant written on each meal line of the format below. Never invent a restaurant.\n"
+            f"3. If specific database venues are limited for an interest (e.g. culture/nature), recommend prominent genuine landmarks, scenic coastal viewpoints, beaches, old town districts, or traditional architecture in {dest_str}.\n"
             f"4. Provide the full itinerary for every day including all sections.\n"
             f"5. Do NOT generate or guess coordinates (lat/lon). Coordinates are assigned by Python, not you.\n"
         )
+        segment_has_dining = any((daily_dining_context or {}).get(d) for d in target_days)
         for day_num in target_days:
             poi_context_block += f"\n--- DAY {day_num} RECOMMENDED VENUES ---\n"
             
@@ -161,8 +202,9 @@ def build(
                 poi_context_block += f"Recommend prominent landmarks, scenic viewpoints, historic districts, traditional architecture, or public walks in {dest_str}.\n\n"
                 
             poi_context_block += "[DINING — use these for Breakfast/Lunch/Dinner]\n"
-            if daily_dining_context and day_num in daily_dining_context and daily_dining_context[day_num]:
-                poi_context_block += "\n".join(daily_dining_context[day_num]) + "\n"
+            day_dining = (daily_dining_context or {}).get(day_num) or []
+            if segment_has_dining:
+                poi_context_block += "".join(f"{line}\n" for line in day_dining)
             else:
                 poi_context_block += f"Recommend authentic local culinary specialties and traditional eateries in {dest_str}.\n"
     elif poi_context:
@@ -171,9 +213,9 @@ def build(
             f"\n[VERIFIED VENUES (POIs)]\n"
             f"The following real-world venues were retrieved from maps data for {dest_str}.\n"
             f"RULES:\n"
-            f"1. Prioritize selecting from verified activities for daytime slots and verified dining for meal slots.\n"
+            f"1. PREFER selecting from these exact venue names: activities for daytime slots, dining for meals.\n"
             f"2. If a slot is not covered in this list, recommend well-known landmarks or authentic local specialties in {dest_str}.\n"
-            f"3. Do NOT generate, guess, or fabricate coordinates (lat/lon).\n"
+            f"3. Do NOT invent venues. Do NOT generate, guess, or fabricate coordinates (lat/lon).\n"
             f"{items}\n"
         )
 
@@ -183,7 +225,10 @@ def build(
     # Handle Partial / Targeted Regeneration Mode
     if target_days:
         skeleton_block = get_skeleton(
-            request.duration_days, target_days=target_days, day_to_city=day_to_city
+            request.duration_days,
+            target_days=target_days,
+            day_to_city=day_to_city,
+            daily_dining_context=daily_dining_context,
         )
 
         # Build targeted instructions
@@ -205,6 +250,10 @@ def build(
         else:
             notes_str += f"\n\n[SEGMENT INSTRUCTIONS]\n"
             notes_str += f"Please generate only {days_str} for this segment.\n"
+
+        if venues_to_avoid:
+            avoid = ", ".join(dict.fromkeys(venues_to_avoid))
+            notes_str += f"Choose other places than these, the trip already has them: {avoid}.\n"
 
         if day_to_city:
             notes_str += "[DAY ALLOCATION]\n"
@@ -288,6 +337,41 @@ def build(
     return _SYSTEM_PROMPT, user_prompt
 
 
+def _planned_prompt(
+    request: TripRequest,
+    destination: str,
+    days: Iterable[int],
+    day_plans: dict[int, dict[str, list[str]]],
+    day_to_city: dict[int, str],
+    facts: Iterable[str],
+    weather: Iterable[str],
+) -> str:
+    """Asks only for the sentences about places that are already chosen."""
+    lines = []
+    for day in days:
+        plan = day_plans[day]
+        lines.append(f"Day {day}: {day_to_city.get(day, destination)}")
+        for slot in ("Morning", "Afternoon", "Evening"):
+            if plan[slot.lower()]:
+                lines.append(f"{slot}:")
+                lines += [f"- {name} — [sentence]" for name in plan[slot.lower()]]
+        lines += [f"{meal}: {name} — [dish]" for meal in MEALS for name in plan[meal.lower()]]
+        lines += ["Tips:", "- [tip]", ""]
+
+    def block(title: str, items: Iterable[str]) -> str:
+        text = "\n".join(f"- {item}" for item in items)
+        return f"\n{title}\n{text}\n" if text else ""
+
+    return _PLANNED_USER_TEMPLATE.format(
+        destination=destination,
+        interests=", ".join(getattr(i, "value", str(i)) for i in request.interests),
+        notes=request.notes.strip() or "none",
+        knowledge=block("Facts you may use:", facts),
+        weather=block("Weather:", weather),
+        skeleton="\n".join(lines).strip(),
+    )
+
+
 def build_city_transport_context(facts: list) -> str:
     """
     Convert CityTransportFact list into a [CITY TRANSPORT FACTS] prompt block.
@@ -327,16 +411,39 @@ def build_city_transport_context(facts: list) -> str:
     return "\n".join(lines) + "\n"
 
 
+def _assign_meal_restaurants(
+    days: Iterable[int], daily_dining_context: dict[int, list[str]] | None
+) -> dict[int, list[str]]:
+    """
+    One restaurant name per meal and day. A small LLM told to pick from a list still
+    invents and repeats names, so the choice is made here and it only describes the food.
+    """
+    context = daily_dining_context or {}
+    if not any(context.get(day) for day in days):
+        return {day: ["[Name (Area)]"] * len(MEALS) for day in days}
+
+    assigned = {}
+    for day in days:
+        # Cafes first: they are the ones that serve breakfast
+        lines = sorted(context.get(day) or [], key=lambda line: "(cafe)" not in line)
+        names = [_DINING_LINE.sub(r"\1", line) for line in lines[: len(MEALS)]]
+        assigned[day] = names + ["Local restaurant"] * (len(MEALS) - len(names))
+    return assigned
+
+
 def get_skeleton(
     duration_days: int,
     target_days: list[int] | None = None,
     day_to_city: dict[int, str] | None = None,
+    daily_dining_context: dict[int, list[str]] | None = None,
 ) -> str:
     """Returns the evidence-based multi-day Markdown skeleton for the LLM."""
     lines = []
     days_to_generate = (
         target_days if target_days is not None else range(1, duration_days + 1)
     )
+
+    meal_restaurants = _assign_meal_restaurants(days_to_generate, daily_dining_context)
 
     for day_num in days_to_generate:
         city_name = (
@@ -365,9 +472,8 @@ def get_skeleton(
             + "] (~Xh, ~price) — [1 short sentence]"
         )
         lines.append("Local Transport: [VERIFIED figures from facts, or skip]")
-        lines.append("Breakfast: [Name (Area) — food, ~price]")
-        lines.append("Lunch: [Name (Area) — food, ~price]")
-        lines.append("Dinner: [Name (Area) — food, ~price]")
+        for meal, restaurant in zip(MEALS, meal_restaurants.get(day_num, [])):
+            lines.append(f"{meal}: {restaurant} — [food, ~price]")
         lines.append("Tips:")
         lines.append("- [1 short specific tip about " + city_name + "]")
         if target_days is None and day_num < duration_days:
