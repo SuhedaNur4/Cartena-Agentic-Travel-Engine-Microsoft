@@ -184,6 +184,6 @@ async def test_graph_max_repairs_exhausted(
     async for event in use_case.execute(mock_trip_request, workflow_id='test_wf'):
         events.append(event)
     
-    error_events = [e for e in events if e["type"] == "error"]
-    assert len(error_events) > 0
-    assert "validation failed" in error_events[0]["message"].lower()
+    assert not [e for e in events if e["type"] == "error"]
+    assert any("Repair Exhausted" in e.get("name", "") for e in events)
+    mock_dependencies["itinerary_repo"].save.assert_called_once()

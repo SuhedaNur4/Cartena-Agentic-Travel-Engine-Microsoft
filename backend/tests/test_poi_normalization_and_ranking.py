@@ -301,7 +301,7 @@ async def test_full_pipeline_poi_preservation(engine_for_pipeline):
     )
     
     # 1. Provide raw results that will be normalized, ranked, and deduplicated
-    REAL_LAT, REAL_LON = 35.111, 139.222
+    REAL_LAT, REAL_LON = 35.711, 139.722  # inside the city radius
     poi_raw = _poi("Great Museum", cat="museum", lat=REAL_LAT, lon=REAL_LON, poi_id="1")
     poi_dup = _poi("great museum", cat="museum", lat=REAL_LAT, lon=REAL_LON, poi_id="2")
     

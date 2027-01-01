@@ -5,7 +5,10 @@ from backend.application.use_cases.state_graph.core import StateGraphEngine
 from backend.domain.models.poi import DiscoveredPOI
 from backend.domain.models.place import CanonicalPlace
 from backend.application.use_cases.state_graph.state import WorkflowState
+from backend.core.exceptions import LLMUnavailableError
 import json
+
+pytestmark = pytest.mark.usefixtures("days_without_a_plan")
 
 # Setup standard fake POIs
 LAT_CENTER = 40.0
@@ -15,7 +18,7 @@ MOCK_POIS = [
     DiscoveredPOI(name="Alpha", category="museum", latitude=LAT_CENTER, longitude=LON_CENTER),
     DiscoveredPOI(name="Charlie", category="park", latitude=LAT_CENTER + 0.1, longitude=LON_CENTER), # ~11km
     DiscoveredPOI(name="Bravo", category="cafe", latitude=LAT_CENTER + 0.6, longitude=LON_CENTER),   # ~66km
-    DiscoveredPOI(name="Delta", category="park", latitude=LAT_CENTER + 0.3, longitude=LON_CENTER),   # ~33km
+    DiscoveredPOI(name="Delta", category="park", latitude=LAT_CENTER + 0.25, longitude=LON_CENTER),   # ~28km
     DiscoveredPOI(name="Echo", category="museum", latitude=LAT_CENTER, longitude=LON_CENTER), # 0km from Alpha
 ]
 
@@ -124,15 +127,12 @@ def engine():
     return eng
 
 @pytest.mark.asyncio
-async def test_geographic_repair_e2e_hard_jump(engine, base_request):
+async def test_venue_outside_the_city_is_not_grounded(engine, base_request):
     """
-    Phase 6B.1 - A -> B -> C where jump is >50km.
-    Initial: Alpha (0km) -> Bravo (66km) -> Charlie (11km)  [Jump > 50km from Alpha to Bravo]
-    Repair: Alpha (0km) -> Charlie (11km) -> Echo (0km)
+    Phase 6B.1 - Bravo is 66km from the city center, so discovery drops it. The plan keeps
+    the name without a verified badge or coordinates, and is not regenerated for it.
     """
-    # 1. Unreasonable jump > 50km
     json_fail = make_json("Alpha", "Bravo", "Charlie")
-    # 2. Sensible route
     json_pass = make_json("Alpha", "Charlie", "Echo")
     
     async def mock_stream_1(*args, **kwargs):
@@ -157,34 +157,24 @@ async def test_geographic_repair_e2e_hard_jump(engine, base_request):
         async for event in engine.run(request=base_request):
             events.append(event)
         
-    print(f"POIS: {events[-1].get('poi_context', 'NOT IN EVENT')}")
-    saved_itinerary = engine._repo.save.call_args[0][0]
-    print(f"SAVED ITINERARY DAYS LAT: {saved_itinerary.days[0].morning.lat}")
-    print(f"MORNING IS_VERIFIED: {saved_itinerary.days[0].morning.is_verified}")
-    
-    gen_starts = [e for e in events if "Generating itinerary" in e.get("name", "")]
-    assert len(gen_starts) == 2, "Repair loop was not triggered!"
-    
+    assert engine._llm.stream.call_count == 1
+
     done_events = [e for e in events if e.get("type") == "done"]
     assert len(done_events) == 1, "Pipeline did not finish successfully."
     
-    # Check that the final saved itinerary is the repaired one
     saved_itinerary = engine._repo.save.call_args[0][0]
     day = saved_itinerary.days[0]
-    
-    assert day.morning.location == "Alpha"
-    assert day.afternoon.location == "Charlie"
-    assert day.evening.location == "Echo"
-    
-    # Ensure they are geographically validated
-    assert day.morning.is_verified
-    assert day.afternoon.is_verified
+
+    assert day.morning.location == "Alpha" and day.morning.is_verified
+    assert day.evening.location == "Charlie" and day.evening.is_verified
+    assert "Bravo" in day.afternoon.description
+    assert not day.afternoon.is_verified and day.afternoon.lat is None
 
 @pytest.mark.asyncio
 async def test_geographic_repair_e2e_backtracking(engine, base_request):
     """
     Phase 6B.2 - Severe Backtracking.
-    Initial: Alpha (0km) -> Delta (33km) -> Echo (0km) [Jump > 15km, but return < 3km]
+    Initial: Alpha (0km) -> Delta (28km) -> Echo (0km) [legs > 20km, but return < 5km]
     Repair: Alpha (0km) -> Charlie (11km) -> Echo (0km) [Efficient]
     """
     json_fail = make_json("Alpha", "Delta", "Echo")
@@ -206,9 +196,8 @@ async def test_geographic_repair_e2e_backtracking(engine, base_request):
     if error_events:
         print(f"ERROR EVENT DETECTED: {error_events[0].get('message')}")
         
-    gen_starts = [e for e in events if "Generating itinerary" in e.get("name", "")]
-    assert len(gen_starts) == 2, "Repair loop was not triggered!"
-    
+    assert engine._llm.stream.call_count == 2, "Repair loop was not triggered!"
+
     done_events = [e for e in events if e.get("type") == "done"]
     assert len(done_events) == 1
     
@@ -221,10 +210,9 @@ async def test_geographic_repair_e2e_backtracking(engine, base_request):
 async def test_geographic_repair_safety_limits(engine, base_request):
     """
     Phase 6B.3 - Safety limits & existing repair limits.
-    If it repeatedly hallucinates unreasonable jumps, it should eventually fail or fallback without infinite loop.
-    StateGraph limits to 3 repairs usually.
+    If the route never gets better, repairs stop at the limit and the best plan is kept.
     """
-    json_fail = make_json("Alpha", "Bravo", "Charlie")
+    json_fail = make_json("Alpha", "Delta", "Echo")
     
     def mock_stream_fail_factory(*args, **kwargs):
         async def mock_stream_fail():
@@ -237,6 +225,72 @@ async def test_geographic_repair_safety_limits(engine, base_request):
     async for event in engine.run(request=base_request):
         events.append(event)
         
-    error_events = [e for e in events if e.get("type") == "error"]
-    assert len(error_events) >= 1
-    assert "Global validation failed after MAX_REPAIR_ATTEMPTS" in error_events[0].get("message", "")
+    # One round for the city, one for the whole trip
+    assert engine._llm.stream.call_count == 1 + 2 * WorkflowState(request=base_request).max_repairs
+    assert any("Repair Exhausted" in e.get("name", "") for e in events)
+    assert [e.get("type") for e in events].count("done") == 1
+
+
+def _answers(engine, *answers):
+    """The LLM gives these answers in turn; an exception stands for a lost connection."""
+    remaining = list(answers)
+
+    def stream(*args, **kwargs):
+        answer = remaining.pop(0)
+
+        async def tokens():
+            if isinstance(answer, Exception):
+                yield "Day 1: Test"
+                raise answer
+            yield answer
+        return tokens()
+
+    engine._llm.stream.side_effect = stream
+
+
+async def _run(engine, request):
+    events = [event async for event in engine.run(request=request)]
+    return events, [e.get("name", "") for e in events], [e.get("type") for e in events]
+
+
+@pytest.mark.asyncio
+async def test_answer_of_the_last_repair_is_validated(engine, base_request):
+    """The last allowed repair fixes the route: its places are verified and nothing is exhausted."""
+    bad, good = make_json("Alpha", "Delta", "Echo"), make_json("Alpha", "Charlie", "Echo")
+    calls = 1 + 2 * WorkflowState(request=base_request).max_repairs
+    _answers(engine, *[bad] * (calls - 1), good)
+
+    _, names, types = await _run(engine, base_request)
+
+    assert engine._llm.stream.call_count == calls
+    assert types.count("done") == 1
+    assert "Repair Exhausted - Proceeding with generated itinerary" not in names
+    afternoon = engine._repo.save.call_args[0][0].days[0].afternoon
+    assert afternoon.location == "Charlie" and afternoon.is_verified and afternoon.lat is not None
+
+
+@pytest.mark.asyncio
+async def test_lost_model_ends_the_generation_with_a_clear_message(engine, base_request):
+    _answers(engine, LLMUnavailableError("http://10.0.0.5:11434 refused"))
+
+    events, _, types = await _run(engine, base_request)
+
+    assert engine._llm.stream.call_count == 1, "No repairs without a model"
+    errors = [e["message"] for e in events if e.get("type") == "error"]
+    assert len(errors) == 1 and "Ollama is running" in errors[0] and "10.0.0.5" not in errors[0]
+    assert "done" not in types
+    engine._repo.save.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_plan_survives_a_model_lost_during_repairs(engine, base_request):
+    """The city repair and the whole-trip repair both lose the model: the first plan is kept."""
+    lost = LLMUnavailableError("gone")
+    _answers(engine, make_json("Alpha", "Delta", "Echo"), lost, lost)
+
+    _, names, types = await _run(engine, base_request)
+
+    assert engine._llm.stream.call_count == 3
+    assert types.count("done") == 1 and "error" not in types
+    assert any("Repair Exhausted" in name for name in names)
+    assert engine._repo.save.call_args[0][0].days[0].morning.location == "Alpha"

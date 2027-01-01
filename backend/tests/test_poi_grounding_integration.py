@@ -68,17 +68,16 @@ async def test_poi_discovery_populates_context(base_request):
     
     mock_poi = AsyncMock()
     mock_poi.search.return_value = [
-        DiscoveredPOI(name="Kinkaku-ji", category="monument", latitude=35.0, longitude=135.0, address="123 Street", canonical_place=base_request.resolved_destinations["Kyoto"]),
-        DiscoveredPOI(name="%Arabica Kyoto", category="cafe", latitude=35.0, longitude=135.0, description="Great coffee", canonical_place=base_request.resolved_destinations["Kyoto"])
+        DiscoveredPOI(name="Kinkaku-ji", category="monument", latitude=35.03, longitude=135.73, address="123 Street", canonical_place=base_request.resolved_destinations["Kyoto"]),
+        DiscoveredPOI(name="%Arabica Kyoto", category="cafe", latitude=35.03, longitude=135.73, description="Great coffee", canonical_place=base_request.resolved_destinations["Kyoto"])
     ]
     
     state = await planner_node(state, online_adapters=[], poi_discovery=mock_poi)
     
-    assert len(state.poi_context) > 0
-    assert any("Kinkaku-ji (monument)" in c for c in state.poi_context)
-    assert any("%Arabica Kyoto (cafe)" in c for c in state.poi_context)
-    assert any("123 Street" in c for c in state.poi_context)
-    assert any("Great coffee" in c for c in state.poi_context)
+    activities = [line for lines in state.daily_poi_context.values() for line in lines]
+    dining = [line for lines in state.daily_dining_context.values() for line in lines]
+    assert activities == [" - Kinkaku-ji (monument), 123 Street"]
+    assert dining == [" - %Arabica Kyoto (cafe)"]
 
 @pytest.mark.asyncio
 async def test_poi_discovery_empty_result(base_request):

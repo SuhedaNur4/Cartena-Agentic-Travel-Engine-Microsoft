@@ -64,6 +64,8 @@ class WorkflowState:
     poi_context: list[str] = field(default_factory=list)
     daily_poi_context: dict[int, list[str]] = field(default_factory=dict)
     daily_dining_context: dict[int, list[str]] = field(default_factory=dict) # NEW
+    # Places and restaurants of each day by slot and meal, chosen by day_planner
+    day_plans: dict[int, dict[str, list[str]]] = field(default_factory=dict)
     poi_registry: Any = None # Holds POIRegistry instance
     rag_chunks: list[str] = field(default_factory=list)
     constraints: dict[str, Any] = field(default_factory=dict)

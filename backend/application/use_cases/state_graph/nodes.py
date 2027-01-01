@@ -18,7 +18,10 @@ Node catalogue:
 
 from __future__ import annotations
 
+from contextlib import aclosing
 import collections
+import dataclasses
+import itertools
 import logging
 import time
 from datetime import datetime, timezone
@@ -33,13 +36,32 @@ from backend.application.use_cases.state_graph.state import TraceEvent, Workflow
 from backend.application.services.transport_research_service import (
     TransportResearchService,
 )
+from backend.application.services.knowledge_service import DestinationResolutionError
 from backend.application.services.route_leg_builder import RouteLegBuilder
 from backend.application.services.poi_search_service import POISearchService
-from backend.domain.models.poi import POISearchQuery
+from backend.core.exceptions import MapUnavailableError
+from backend.domain.models.bounding_box import BoundingBox
+from backend.domain.models.itinerary import Day, Itinerary
+from backend.domain.models.poi import CANONICAL_PROVIDER, DiscoveredPOI, POISearchQuery
 from backend.domain.services import constraint_map as constraint_map_svc
 from backend.domain.services import itinerary_parser, prompt_builder
+from backend.domain.services.day_planner import MAX_PLACES_PER_DAY, SLOTS, DayPlan, compose_day, plan_day
+from backend.domain.services.geographic_clustering import (
+    MEALS_PER_DAY,
+    assign_clusters_to_days,
+    cluster_pois,
+    distance_to_places,
+    is_cafe,
+    renew_day,
+    share_out_dining,
+)
+from backend.domain.services.poi_normalizer import NormalizedPOI, POINormalizer
+from backend.domain.services.poi_processing import resolve_pois
+from backend.domain.services.poi_registry import POIRegistry
 from backend.domain.services.city import normalize_city
+from backend.domain.services.travel import distance_km
 from backend.domain.services.validator import ItineraryValidator
+from backend.domain.services.venue_grounding import venue_names, venues_in_use
 from backend.domain.services.route_optimizer import RouteOptimizer
 
 logger = logging.getLogger(__name__)
@@ -142,6 +164,331 @@ async def transport_research_node(
 # ── Node 1: Planner ───────────────────────────────────────────────────────────
 
 
+_INTEREST_CATEGORIES = {
+    "culture": ["culture"],
+    "history": ["culture"],
+    "food": ["food"],
+    "entertainment": ["nightlife", "culture"],
+    "nightlife": ["nightlife"],
+    "nature": ["nature"],
+    "shopping": ["shopping"],
+    "adventure": ["nature"],
+    "wellness": ["relaxation"],
+    "relaxation": ["relaxation"],
+}
+
+
+# What the search for the best known sights finds as well, and better
+_SIGHT_CATEGORIES = {"culture", "nature", "history", "architecture", "art"}
+
+
+def _search_categories(interests) -> list[str]:
+    """Venue categories for the user's interests, plus the basics every trip needs."""
+    categories = {"food", "culture", "nature"}
+    for interest in interests or []:
+        key = str(getattr(interest, "value", interest)).lower()
+        categories.update(_INTEREST_CATEGORIES.get(key, [key]))
+    return sorted(categories)
+
+
+# For a planned day the model only writes captions, about 1000 characters. Small models sometimes
+# repeat themselves without end.
+MAX_ANSWER_CHARS_PER_DAY = 2000
+MAX_MUSEUMS_PER_DAY = 2
+# A sight known in this many languages is worth a trip of its own
+WORTH_A_TRIP = 5
+DETOUR_KM = 3.0
+MAX_LOCAL_PARKS_PER_DAY = 1
+# A restaurant this close to one of the day's places needs no detour
+NEAR_RESTAURANT_KM = 1.5
+NEARBY_SEARCH_METERS = 2000
+
+_INTEREST_PLACES = {
+    "culture": {"museum", "gallery", "castle", "historic", "monument", "temple", "shrine"},
+    "history": {"museum", "castle", "historic", "monument", "temple", "shrine"},
+    "architecture": {"castle", "historic", "monument", "temple", "shrine"},
+    "art": {"museum", "gallery"},
+    "nature": {"park", "nature", "beach", "viewpoint"},
+    "adventure": {"nature", "beach", "viewpoint"},
+    "relaxation": {"park", "beach", "nature"},
+    "shopping": {"shopping", "market"},
+}
+
+
+def _worth_visiting(
+    places: list[NormalizedPOI], venues: dict[str, DiscoveredPOI], interests, days: int
+) -> list[NormalizedPOI]:
+    """
+    Leaves out little known sights from the map that have no other sight around them (nobody
+    crosses the city for a small fountain) and neighbourhood parks beyond one a day. Nature
+    stays when the user asked for it. Expects the best known places first.
+    """
+    wanted_nature = _wanted_places(interests) & {"nature", "beach", "viewpoint", "park"}
+    parks_left = MAX_LOCAL_PARKS_PER_DAY * days
+    kept = places[:1]
+    for place in places[1:]:
+        venue = venues[place.name]
+        if venue.provider != CANONICAL_PROVIDER and place.category not in wanted_nature:
+            is_alone = not any(p is not place and distance_to_places(place, [p]) <= DETOUR_KM for p in places)
+            if is_alone and venue.notability < WORTH_A_TRIP:
+                continue
+            if place.category in ("park", "nature") and not venue.notability:
+                if not parks_left:
+                    continue
+                parks_left -= 1
+        kept.append(place)
+    return kept
+
+
+def _wanted_places(interests) -> set[str]:
+    return set().union(*(_INTEREST_PLACES.get(getattr(i, "value", i), set()) for i in interests or []))
+
+
+def _by_interest(places: list[NormalizedPOI], interests, days: int) -> list[NormalizedPOI]:
+    """
+    Two places of the user's interests, then one other sight, and so on; best known first.
+    Museums that are too many for the days come last.
+    """
+    museums = [p for p in places if p.category in ("museum", "gallery")][MAX_MUSEUMS_PER_DAY * days:]
+    places = [p for p in places if p not in museums]
+    wanted = _wanted_places(interests)
+    matching = [p for p in places if p.category in wanted]
+    others = [p for p in places if p.category not in wanted]
+    turns = itertools.zip_longest(matching[::2], matching[1::2], others)
+    return [p for turn in turns for p in turn if p is not None] + museums
+
+
+def _days_in_city(state: WorkflowState, city: str) -> list[int]:
+    """Global day numbers allocated to a city."""
+    mapping = state.constraints.get("expected_day_mapping", {})
+    days = [
+        day for day, name in mapping.items()
+        if name.lower() in city.lower() or city.lower() in name.lower()
+    ]
+    is_only_city = 1 in (len(state.request.destinations), len(state.request.resolved_destinations))
+    if not days and is_only_city:
+        days = list(range(1, state.request.duration_days + 1))
+    return days
+
+
+def _venues_in_plan(state: WorkflowState) -> tuple[list[str], list[str]]:
+    """Regeneration of one day: venue names on the days that stay, and on the replaced day."""
+    if state.planning_mode != "PARTIAL" or not state.original_itinerary:
+        return [], []
+    days = state.original_itinerary.days
+    return (
+        venue_names(d for d in days if d.day_number not in state.target_days),
+        venue_names(d for d in days if d.day_number in state.target_days),
+    )
+
+
+async def _discover_city_venues(
+    state: WorkflowState, service: POISearchService, place, city: str, categories: list[str]
+) -> list[NormalizedPOI]:
+    """Finds a city's verified venues and assigns each to one of the city's days."""
+    days = _days_in_city(state, city)
+    query = POISearchQuery(
+        location=place, categories=categories, intent_keywords=[],
+        visit_date=state.request.date_of_day(min(days, default=1)),
+    )
+    bbox = place.bbox or BoundingBox.from_center(place.latitude, place.longitude, radius_km=30.0)
+    normalizer = POINormalizer()
+
+    def verified(venues) -> list[NormalizedPOI]:
+        accepted = []
+        for venue in venues:
+            poi = normalizer.normalize(venue, place)
+            if normalizer.is_valid_for_destination(poi, place, bbox):
+                accepted.append(poi)
+                state.discovered_pois[poi.name] = venue
+        return accepted
+
+    def search_for(wanted: list[str]) -> POISearchQuery:
+        return dataclasses.replace(query, categories=wanted)
+
+    venues = await service.find_venues(search_for([c for c in categories if c not in _SIGHT_CATEGORIES]))
+
+    kept_names, replaced_names = _venues_in_plan(state)
+    renewed_day = next((d for d in days if d in state.target_days), None) if replaced_names else None
+    planned_days = 1 if renewed_day else len(days)
+
+    def unused(places: list[NormalizedPOI]) -> list[NormalizedPOI]:
+        used = venues_in_use(places, kept_names + replaced_names)
+        return [p for p in places if p.name.lower() not in used]
+
+    def has_enough() -> bool:
+        return len(unused(_activities(verified(venues)))) >= MAX_PLACES_PER_DAY * planned_days
+
+    # The catalogue lists the best known sights. Elsewhere they come first, and other places from
+    # the map, which knows no order of importance, only when those do not fill the days.
+    in_catalogue = any(v.provider == CANONICAL_PROVIDER for v in venues)
+    if not in_catalogue or not has_enough():
+        venues = venues + await service.find_landmarks(query, venues)
+    if not in_catalogue and not has_enough():
+        others = await service.find_venues(search_for([c for c in categories if c in _SIGHT_CATEGORIES]))
+        venues = resolve_pois(venues + others)
+    # The catalogue first, then what is best known
+    venues = sorted(venues, key=lambda v: (v.provider != CANONICAL_PROVIDER, -v.notability))
+    pois = _without_doubles(verified(venues))
+
+    # Fewer restaurants than meals makes the LLM repeat or invent them
+    free = unused(pois)
+    missing = MEALS_PER_DAY * planned_days - sum(p.sub_category == "dining" for p in free)
+    if missing > 0:
+        extra = unused(verified(await service.find_more_restaurants(query, venues)))
+        pois += _first_restaurants(extra, missing, cafes=planned_days - sum(map(is_cafe, free)))
+
+    if not days:
+        return []
+    interests = state.request.interests
+    sensible = _worth_visiting(_activities(pois), state.discovered_pois, interests, len(days))
+    activities = _by_interest(sensible, interests, len(days))
+    sights = assign_clusters_to_days(cluster_pois(activities), len(days), MAX_PLACES_PER_DAY)
+    restaurants = [p for p in pois if p.sub_category == "dining"]
+    daily = share_out_dining(sights, restaurants)
+
+    # The known restaurants are often all in the centre, far from the sights of some days
+    nearby: list[NormalizedPOI] = []
+    for local_day, places in sights.items():
+        if not places or (renewed_day and days[local_day - 1] != renewed_day):
+            continue
+        close = unused([
+            p for p in daily[local_day]
+            if p.sub_category == "dining" and distance_to_places(p, places) <= NEAR_RESTAURANT_KM
+        ])
+        needs_cafe = not any(map(is_cafe, close))
+        around = _query_around(query, places)
+        # On a wide day all restaurants can be at one end, with lunch in the middle far away
+        needs_lunch = not any(
+            _distance_from(around, p) <= NEARBY_SEARCH_METERS / 1000
+            for p in daily[local_day] if p.sub_category == "dining" and not is_cafe(p)
+        )
+        if len(close) < MEALS_PER_DAY or needs_cafe or needs_lunch:
+            found = unused(verified(await service.find_more_restaurants(
+                around, [state.discovered_pois[p.name] for p in pois + nearby],
+            )))
+            count = max(MEALS_PER_DAY - len(close), needs_cafe + needs_lunch)
+            nearby += _first_restaurants(found, count, needs_cafe)
+    if nearby:
+        pois += nearby
+        daily = share_out_dining(sights, restaurants + nearby)
+    placed = [
+        dataclasses.replace(poi, day=days[local_day - 1])
+        for local_day, day_pois in daily.items()
+        for poi in day_pois
+    ]
+    # The rest has no day: still recognised by name, but not offered
+    names = {p.name for p in placed}
+    placed += [p for p in pois if p.name not in names]
+    if renewed_day:
+        kept = venues_in_use(placed, kept_names)
+        return renew_day(placed, renewed_day, kept, venues_in_use(placed, replaced_names) - kept)
+    return placed
+
+
+def _activities(pois: list[NormalizedPOI]) -> list[NormalizedPOI]:
+    return [p for p in pois if p.sub_category != "dining"]
+
+
+def _first_restaurants(found: list[NormalizedPOI], count: int, cafes: int) -> list[NormalizedPOI]:
+    """The cafes still needed for breakfast, then the best ranked of the rest."""
+    breakfast = [p for p in found if is_cafe(p)][:max(0, cafes)]
+    return (breakfast + [p for p in found if not is_cafe(p)])[:count]
+
+
+def _query_around(query: POISearchQuery, places: list[NormalizedPOI]) -> POISearchQuery:
+    """The same search in the middle of a day's places."""
+    middle = dataclasses.replace(
+        query.location,
+        latitude=sum(p.latitude for p in places) / len(places),
+        longitude=sum(p.longitude for p in places) / len(places),
+    )
+    return dataclasses.replace(query, location=middle, radius_meters=NEARBY_SEARCH_METERS)
+
+
+def _distance_from(query: POISearchQuery, place: NormalizedPOI) -> float:
+    return distance_km(query.location.latitude, query.location.longitude, place.latitude, place.longitude)
+
+
+def _without_doubles(pois: list[NormalizedPOI]) -> list[NormalizedPOI]:
+    """Leaves out a second name of the same place ("Casa Botín", "Restaurante Sobrino de Botín")."""
+    seen, single = set(), []
+    for poi in pois:
+        spot = (poi.sub_category, round(poi.latitude, 4), round(poi.longitude, 4))
+        if spot not in seen:
+            seen.add(spot)
+            single.append(poi)
+    return single
+
+
+def _venue_line(poi: NormalizedPOI) -> str:
+    address = f", {poi.formatted_address}" if poi.formatted_address else ""
+    return f" - {poi.name} ({poi.category}){address}"
+
+
+def _plan_days(registry: POIRegistry, duration_days: int) -> dict[int, DayPlan]:
+    """The plan of every day that has verified places; the model has to fill the others."""
+    return {
+        day: plan_day(registry.filter_activities(day), registry.filter_dining(day))
+        for day in range(1, duration_days + 1)
+        if registry.filter_activities(day)
+    }
+
+
+async def _discover_venues(state: WorkflowState, service: POISearchService) -> None:
+    """Fills the venue registry and each day's activity and dining lists."""
+    categories = _search_categories(state.request.interests)
+    pois: list[NormalizedPOI] = []
+    incomplete = []
+    for city, place in state.request.resolved_destinations.items():
+        if not (place.is_verified and place.latitude and place.longitude):
+            continue
+        service.map_failed = False
+        try:
+            pois += await _discover_city_venues(state, service, place, city, categories)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("POI Discovery failed (non-fatal) for %s: %s", city, exc)
+        if service.map_failed:
+            incomplete.append(place.name or city)
+
+    registry = POIRegistry(pois)
+    state.poi_registry = registry
+    for day in range(1, state.request.duration_days + 1):
+        activities, restaurants = registry.filter_activities(day), registry.filter_dining(day)
+        state.daily_poi_context[day] = [_venue_line(p) for p in activities]
+        state.daily_dining_context[day] = [_venue_line(p) for p in restaurants]
+    state.day_plans = _plan_days(registry, state.request.duration_days)
+    if incomplete:
+        _report_map_outage(state, incomplete)
+
+
+def _report_map_outage(state: WorkflowState, cities: list[str]) -> None:
+    """Tells the user that places may be missing. Without any place there is nothing to plan."""
+    names = " and ".join(cities)
+    if not any(state.day_plans.get(day, {}).get(slot) for day in _segment_days(state) for slot in SLOTS):
+        raise MapUnavailableError(
+            f"The map service is not answering, so no places could be found for {names}. "
+            "Please try again in a few minutes."
+        )
+    state.emit({
+        "type": "warning",
+        "message": f"The map service is not answering, so places or restaurants may be missing for {names}. "
+                   "Try again later for a fuller plan.",
+    })
+
+
+def _segment_days(state: WorkflowState) -> list[int]:
+    """Global day numbers being generated: one requested day, a city's days or the whole trip."""
+    if state.planning_mode == "PARTIAL" and state.target_days:
+        return list(state.target_days)
+    first = 1
+    for city, count in (state.request.allocations or {}).items():
+        if city == state.target_city:
+            return list(range(first, first + count))
+        first += count
+    return list(range(1, state.request.duration_days + 1))
+
+
 async def planner_node(
     state: WorkflowState,
     online_adapters: list[IOnlineAdapter] | None = None,
@@ -174,112 +521,8 @@ async def planner_node(
         except Exception as exc:  # noqa: BLE001
             logger.warning("Online adapter failed (non-fatal): %s", exc)
 
-    # Phase 7B: Discover real POIs via POISearchService (with search expansion)
-    poi_count = 0
     if poi_discovery and state.request and hasattr(state.request, "resolved_destinations"):
-        poi_service = POISearchService(provider=poi_discovery)
-
-        # Derive categories from user interests
-        _INTEREST_CATEGORY_MAP = {
-            "culture": ["culture"],
-            "history": ["culture"],
-            "food": ["food"],
-            "entertainment": ["nightlife", "culture"],
-            "nightlife": ["nightlife"],
-            "nature": ["nature"],
-            "shopping": ["shopping"],
-            "adventure": ["nature"],
-            "wellness": ["relaxation"],
-            "relaxation": ["relaxation"],
-        }
-        categories_set: set[str] = set()
-        for interest in (state.request.interests or []):
-            key = interest.value.lower() if hasattr(interest, "value") else str(interest).lower()
-            mapped = _INTEREST_CATEGORY_MAP.get(key)
-            if mapped:
-                categories_set.update(mapped)
-            else:
-                categories_set.add(key)
-        # Always include food and culture for solid itinerary grounding
-        categories_set.update(["food", "culture", "nature"])
-        categories = list(categories_set)
-
-        from backend.domain.services.poi_normalizer import POINormalizer
-        from backend.domain.models.bounding_box import BoundingBox
-        from backend.domain.services.poi_registry import POIRegistry
-        import dataclasses
-
-        normalizer = POINormalizer()
-        all_assigned_pois = []
-
-        for dest_name, canonical_place in state.request.resolved_destinations.items():
-            if canonical_place.is_verified and canonical_place.latitude and canonical_place.longitude:
-                try:
-                    from backend.domain.services.geographic_clustering import cluster_pois, assign_clusters_to_days
-                    
-                    query = POISearchQuery(
-                        location=canonical_place,
-                        categories=categories,
-                        intent_keywords=[],  # Intent expansion reserved for future (7C/7D)
-                    )
-                    raw_venues = await poi_service.find_venues(query)
-                    
-                    bbox = canonical_place.bbox or BoundingBox.from_center(
-                        canonical_place.latitude, canonical_place.longitude, radius_km=30.0
-                    )
-                    
-                    verified_pois = []
-                    for v in raw_venues:
-                        norm_p = normalizer.normalize(v, canonical_place)
-                        if normalizer.is_valid_for_destination(norm_p, canonical_place, bbox):
-                            verified_pois.append(norm_p)
-                            state.discovered_pois[norm_p.name] = v  # Keep original DiscoveredPOI mapped by name just in case
-                            poi_count += 1
-                        
-                    # Group by geography and assign to the days allocated for this destination
-                    clusters = cluster_pois(verified_pois)
-                    
-                    # Find which global days belong to this destination
-                    expected_mapping = state.constraints.get("expected_day_mapping", {})
-                    dest_days = [day_num for day_num, d_name in expected_mapping.items() if d_name.lower() in dest_name.lower() or dest_name.lower() in d_name.lower()]
-                    if not dest_days and state.request:
-                        if len(state.request.destinations) == 1 or len(state.request.resolved_destinations) == 1:
-                            dest_days = list(range(1, state.request.duration_days + 1))
-                    
-                    if dest_days:
-                        # assign_clusters_to_days returns dict mapping 1-indexed (1 to len(dest_days)) to POIs
-                        daily_clusters = assign_clusters_to_days(clusters, len(dest_days))
-                        for local_day_idx, cluster_pois_list in daily_clusters.items():
-                            global_day = dest_days[local_day_idx - 1]
-                            for p in cluster_pois_list:
-                                p_assigned = dataclasses.replace(p, day=global_day)
-                                all_assigned_pois.append(p_assigned)
-                            
-                except Exception as exc:
-                    logger.warning("POI Discovery failed (non-fatal) for %s: %s", dest_name, exc)
-
-        # Build the Registry and daily contexts
-        registry = POIRegistry(all_assigned_pois)
-        state.poi_registry = registry
-        
-        total_days = state.request.duration_days if state.request else 0
-        all_days = list(range(1, total_days + 1)) if total_days > 0 else (state.target_days or [1])
-        for day in all_days:
-            # Format Activities
-            act_descs = []
-            for p in registry.filter_activities(day):
-                desc = f" - {p.name} ({p.category})"
-                if p.formatted_address: desc += f", {p.formatted_address}"
-                act_descs.append(desc)
-            state.daily_poi_context[day] = act_descs
-            
-            # Format Dining
-            din_descs = []
-            for p in registry.filter_dining(day):
-                desc = f" - {p.name} ({p.category})"
-                if p.formatted_address: desc += f", {p.formatted_address}"
-                din_descs.append(desc)
-            state.daily_dining_context[day] = din_descs
+        await _discover_venues(state, POISearchService(provider=poi_discovery))
 
     state.record_trace(
         TraceEvent(
@@ -308,6 +551,10 @@ async def constraint_node(state: WorkflowState) -> WorkflowState:
     state.enter_node("constraint_analysis")
 
     state.constraints = constraint_map_svc.build(state.request)
+    if state.planning_mode == "PARTIAL" and state.original_itinerary:
+        # A day stays in the city it is in, also where the saved plan left the allocation
+        mapping = state.constraints.setdefault("expected_day_mapping", {})
+        mapping.update({d.day_number: d.city for d in state.original_itinerary.days if d.city})
 
     state.record_trace(
         TraceEvent(
@@ -356,7 +603,8 @@ async def retriever_node(
             logger.warning(f"KB miss for {dest}: {e}")
             has_kb_miss = True
 
-            grounding = state.registry_context.get("grounding")
+            # Only this destination's own entry: the other stops say nothing about it
+            grounding = state.registry_context.get("by_destination", {}).get(dest)
             if grounding:
                 all_chunks.append(
                     f"Source: REGISTRY | Title: Geographic Context\n{grounding}"
@@ -372,7 +620,7 @@ async def retriever_node(
                         "message": f"Destination '{dest}' could not be resolved in any knowledge base or global registry.",
                     }
                 )
-                raise RuntimeError(f"Destination '{dest}' could not be resolved.")
+                raise DestinationResolutionError(f"Destination '{dest}' could not be resolved.")
 
     unique_contents = list(dict.fromkeys(all_chunks))
     state.rag_chunks = unique_contents
@@ -420,6 +668,9 @@ async def generator_node(
     # Always rebuild prompt (this allows injecting targeted instructions on repair)
     state.emit({"type": "stage", "name": "Building AI prompt"})
     logger.info("[PROMPT BUILD START]")
+    # Verified places are already chosen to be new; without them the model has to be told
+    has_venues = any(state.daily_poi_context.get(d) for d in target_days or [])
+    venues_to_avoid = [] if has_venues else [n for names in _venues_in_plan(state) for n in names]
     system_prompt, base_user_prompt = prompt_builder.build(
         request=state.request,
         rag_chunks=state.rag_chunks,
@@ -435,6 +686,8 @@ async def generator_node(
         target_days=target_days,
         target_city=state.target_city,
         is_repair=(state.repair_attempts > 0),
+        venues_to_avoid=venues_to_avoid,
+        day_plans=state.day_plans,
     )
     logger.info("[PROMPT BUILD END]")
     state.system_prompt = system_prompt
@@ -462,22 +715,30 @@ async def generator_node(
     first_token_received = False
     
     expected_days_count = len(target_days) if target_days else state.request.duration_days
+    segment = _segment_days(state)
+    only_sentences = bool(segment) and all(d in state.day_plans for d in segment)
+    max_chars = MAX_ANSWER_CHARS_PER_DAY * len(segment) if only_sentences else None
 
     try:
         async def consume_stream():
             nonlocal full_response, first_token_received
-            async for token in llm_client.stream(
+            stream = llm_client.stream(
                 state.system_prompt,
                 user_prompt,
                 expected_days=expected_days_count,
                 repair_attempt=state.repair_attempts,
-            ):
-                if not first_token_received:
-                    logger.info("[LLM FIRST TOKEN]")
-                    first_token_received = True
+            )
+            async with aclosing(stream):  # leaving the loop early also stops the model
+                async for token in stream:
+                    if not first_token_received:
+                        logger.info("[LLM FIRST TOKEN]")
+                        first_token_received = True
 
-                full_response += token
-                state.emit({"type": "chunk", "content": token})
+                    full_response += token
+                    state.emit({"type": "chunk", "content": token})
+                    if max_chars and len(full_response) > max_chars:
+                        logger.warning("The model does not stop writing; using the first %d characters.", max_chars)
+                        break
 
         import asyncio
         await asyncio.wait_for(consume_stream(), timeout=600.0)
@@ -509,109 +770,35 @@ async def generator_node(
     return state
 
 
-def _synthesize_fallback_day(
-    day_number: int,
-    city: str,
-    used_pois: set[str] | None = None,
-) -> Day:
-    """Synthesizes a valid, category-grounded fallback day for missing days."""
-    from backend.domain.models.itinerary import ActivityBlock, Day, MealSuggestion
-    from backend.domain.models.trip_request import BudgetLevel
-    from pathlib import Path
-    import json
-
-    if used_pois is None:
-        used_pois = set()
-
-    canonical_path = Path(__file__).resolve().parents[4] / "data" / "canonical_pois.json"
-    act_pois = []
-    din_pois = []
-    if canonical_path.exists():
-        try:
-            with open(canonical_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            norm_city = city.lower().split(",")[0].strip()
-            city_pois = data.get(norm_city, [])
-            for p in city_pois:
-                sub = p.get("sub_category", "")
-                if sub == "activity" and p.get("name", "").lower() not in used_pois:
-                    act_pois.append(p)
-                elif sub == "dining" and p.get("name", "").lower() not in used_pois:
-                    din_pois.append(p)
-        except Exception:
-            pass
-
-    def _get_act(idx: int, slot: str) -> ActivityBlock:
-        if idx < len(act_pois):
-            p = act_pois[idx]
-            used_pois.add(p["name"].lower())
-            return ActivityBlock(
-                description=f"Explore {p['name']}, a prominent landmark in {city}.",
-                location=p["name"],
-                why_recommended=f"Iconic {p.get('category', 'attraction')} in {city}.",
-                duration_estimate="2-3 hours",
-                city=city,
-                lat=p.get("latitude"),
-                lon=p.get("longitude"),
-                is_verified=True,
-            )
-        fallbacks = {
-            "morning": (f"Visit cultural highlights and historic landmarks in {city}.", f"{city} Historic Center"),
-            "afternoon": (f"Stroll through scenic districts and discover local arts in {city}.", f"{city} Arts Quarter"),
-            "evening": (f"Enjoy the evening atmosphere and culinary scene in {city}.", f"{city} Waterfront Promenade"),
-        }
-        desc, loc = fallbacks.get(slot, (f"Explore {city} {slot} highlights.", f"{city} Center"))
-        return ActivityBlock(
-            description=desc,
-            location=loc,
-            why_recommended=f"Essential {slot} exploration in {city}.",
-            duration_estimate="2 hours",
-            city=city,
+def _compose_planned_days(state: WorkflowState, parsed: Itinerary) -> list[Day]:
+    """
+    The days of this segment that have a plan, built from it with the model's sentences.
+    Days without one stay as the model wrote them.
+    """
+    segment = _segment_days(state)
+    planned = [d for d in segment if d in state.day_plans]
+    if not planned:
+        return parsed.days
+    if not state.is_global_repair and len(parsed.days) == len(segment):
+        # The model may count the days of a later city from 1
+        for day, number in zip(parsed.days, segment):
+            day.day_number = number
+    written = {
+        d.day_number: d for d in parsed.days if state.is_global_repair or d.day_number in segment
+    }
+    cities = state.constraints.get("expected_day_mapping", {}) if state.constraints else {}
+    for number in planned:
+        written[number] = compose_day(
+            day_number=number,
+            city=cities.get(number) or state.target_city,
+            plan=state.day_plans[number],
+            places=state.poi_registry.filter_by_day(number),
+            answer=state.generated_text,
+            budget=state.request.budget,
+            tips=written[number].tips if number in written else (),
+            facts=state.rag_chunks,
         )
-
-    morning = _get_act(0, "morning")
-    afternoon = _get_act(1, "afternoon")
-    evening = _get_act(2, "evening")
-
-    b_ven = din_pois[0]["name"] if len(din_pois) > 0 else ""
-    b_lat = din_pois[0].get("latitude") if len(din_pois) > 0 else None
-    b_lon = din_pois[0].get("longitude") if len(din_pois) > 0 else None
-
-    l_ven = din_pois[1]["name"] if len(din_pois) > 1 else ""
-    l_lat = din_pois[1].get("latitude") if len(din_pois) > 1 else None
-    l_lon = din_pois[1].get("longitude") if len(din_pois) > 1 else None
-
-    d_ven = din_pois[2]["name"] if len(din_pois) > 2 else ""
-    d_lat = din_pois[2].get("latitude") if len(din_pois) > 2 else None
-    d_lon = din_pois[2].get("longitude") if len(din_pois) > 2 else None
-
-    return Day(
-        day_number=day_number,
-        title=f"{city} Highlights & Cultural Discovery",
-        city=city,
-        morning=morning,
-        afternoon=afternoon,
-        evening=evening,
-        meals=MealSuggestion(
-            breakfast=f"Breakfast at {b_ven}" if b_ven else f"Breakfast in {city}",
-            lunch=f"Lunch at {l_ven}" if l_ven else f"Lunch in {city}",
-            dinner=f"Dinner at {d_ven}" if d_ven else f"Dinner in {city}",
-            breakfast_venue=b_ven,
-            lunch_venue=l_ven,
-            dinner_venue=d_ven,
-            breakfast_lat=b_lat,
-            breakfast_lon=b_lon,
-            lunch_lat=l_lat,
-            lunch_lon=l_lon,
-            dinner_lat=d_lat,
-            dinner_lon=d_lon,
-        ),
-        budget_estimate=BudgetLevel.MEDIUM,
-        tips=[
-            f"Check opening hours for popular attractions in {city}.",
-            f"Use local public transit or walk between attractions in {city}.",
-        ],
-    )
+    return [written[number] for number in sorted(written)]
 
 
 # ── Node 5: Parser ────────────────────────────────────────────────────────────
@@ -635,54 +822,59 @@ async def parser_node(
             state.constraints.get("expected_day_mapping") if state.constraints else None
         )
 
-        # Definitively fix DURATION_MISMATCH by truncating hallucinated extra days.
-        # During a targeted repair, target_days are the MISSING days only — so we
-        # expect the LLM to return exactly len(target_days) new day blocks.
-        # For a fresh generation pass (repair_attempts == 0), use the full expected count.
-        has_duration_mismatch_repair = (
-            state.repair_attempts > 0
-            and state.target_days
-            and state.violation_report
-            and any("[DURATION_MISMATCH]" in v for v in (state.violation_report.hard_violations or []))
-        )
-        if has_duration_mismatch_repair:
-            # Expect only the missing days from the LLM
-            expected_days = len(state.target_days)
-        elif state.repair_attempts > 0 and state.target_days:
+        # A repair and the regeneration of one day ask the LLM for target_days only.
+        # A fresh generation pass expects the full count.
+        is_partial = state.planning_mode == "PARTIAL"
+        wants_target_days = bool(state.target_days) and (is_partial or state.repair_attempts > 0)
+        if wants_target_days:
             expected_days = len(state.target_days)
         else:
             expected_days = state.constraints.get("expected_days") if state.constraints else state.request.duration_days
 
-        parsed_itinerary = itinerary_parser.parse(
-            raw_response=state.generated_text,
-            trip_request=state.request,
-            model_used=llm_client.model_name,
-            day_to_city=day_to_city,
-            expected_days=expected_days,
-        )
+        try:
+            parsed_itinerary = itinerary_parser.parse(
+                raw_response=state.generated_text,
+                trip_request=state.request,
+                model_used=llm_client.model_name,
+                day_to_city=day_to_city,
+                expected_days=expected_days,
+            )
+        except Exception as exc:  # noqa: BLE001
+            if any(day not in state.day_plans for day in _segment_days(state)):
+                raise
+            # The plan does not depend on the answer; only the sentences are lost
+            logger.warning("Answer not readable, using the planned days without it: %s", exc)
+            parsed_itinerary = Itinerary(
+                trip_request=state.request,
+                days=[],
+                model_used=llm_client.model_name,
+                raw_response=state.generated_text,
+            )
             
+        if wants_target_days:
+            # Asked for some days only, the LLM may still return the whole plan
+            wanted = [d for d in parsed_itinerary.days if d.day_number in state.target_days]
+            if len(wanted) == len(state.target_days):
+                parsed_itinerary.days = wanted
+
         if expected_days and len(parsed_itinerary.days) > expected_days:
             logger.warning(f"Truncating {len(parsed_itinerary.days)} generated days to expected {expected_days} days.")
             parsed_itinerary.days = parsed_itinerary.days[:expected_days]
 
+        if is_partial and wants_target_days:
+            # The LLM may number the day from 1 and thereby put it in another city
+            for day, number in zip(parsed_itinerary.days, state.target_days):
+                day.day_number = number
+                day.city = state.target_city or day.city
 
         # Targeted Repair Merge: If we just repaired specific days, merge them into the original itinerary
         if state.repair_attempts > 0 and state.target_days and state.original_itinerary:
             merged_days = []
-            segment_expected_days = []
             if getattr(state, "is_global_repair", False):
-                # For global repairs, we must merge into the full itinerary
+                # A global repair is merged into the full itinerary
                 segment_expected_days = list(range(1, state.request.duration_days + 1))
-            elif state.request and getattr(state.request, "allocations", None) and state.target_city:
-                current_day = 1
-                for city, days_count in state.request.allocations.items():
-                    if city == state.target_city:
-                        segment_expected_days = list(range(current_day, current_day + days_count))
-                        break
-                    current_day += days_count
-            
-            if not segment_expected_days:
-                segment_expected_days = list(range(1, state.request.duration_days + 1))
+            else:
+                segment_expected_days = _segment_days(state)
 
             sorted_targets = sorted(list(state.target_days))
             # If the LLM returned exactly len(sorted_targets) days but numbered them from 1, map their day_numbers
@@ -733,6 +925,10 @@ async def parser_node(
                             "Repair targeted Day %d but LLM did not return a valid unique day block (empty=%s, dup=%s).",
                             d, is_empty, is_duplicate_of_old
                         )
+                        # An imperfect day is better than a missing one
+                        merged_days.extend(
+                            od for od in state.original_itinerary.days if od.day_number == d
+                        )
                 else:
                     # Use previously valid day
                     old_day = next(
@@ -748,6 +944,7 @@ async def parser_node(
 
             parsed_itinerary.days = merged_days
 
+        parsed_itinerary.days = _compose_planned_days(state, parsed_itinerary)
         state.itinerary = parsed_itinerary
     except Exception as exc:  # noqa: BLE001
         logger.error("Parser failed: %s", exc)
@@ -802,7 +999,8 @@ async def optimize_node(state: WorkflowState) -> WorkflowState:
     state.enter_node("optimizer")
     state.emit({"type": "stage", "name": "Optimizing route geography"})
 
-    if state.itinerary is None:
+    # Planned days are in the best order already, and moving places would mix them up
+    if state.itinerary is None or state.day_plans:
         return state
 
     try:
@@ -840,12 +1038,7 @@ async def validator_node(state: WorkflowState) -> WorkflowState:
         return state
         
     # Inject segment expected days for validation
-    expected_days = state.request.duration_days
-    if state.request and getattr(state.request, "allocations", None) and state.target_city:
-        for city, days_count in state.request.allocations.items():
-            if city == state.target_city:
-                expected_days = days_count
-                break
+    expected_days = len(_segment_days(state))
 
     if not state.constraints:
         state.constraints = {}
@@ -862,6 +1055,11 @@ async def validator_node(state: WorkflowState) -> WorkflowState:
         state.constraints["poi_context"] = state.poi_context
         state.constraints["discovered_pois"] = state.discovered_pois
         state.constraints["poi_registry"] = getattr(state, "poi_registry", None)
+
+        kept_names, replaced_names = _venues_in_plan(state)
+        state.constraints["venues_on_other_days"] = kept_names
+        state.constraints["venues_of_replaced_day"] = replaced_names
+        state.constraints["planned_days"] = sorted(state.day_plans)
 
     report = ItineraryValidator.validate(
         itinerary=state.itinerary,
@@ -978,28 +1176,19 @@ async def repair_node(state: WorkflowState) -> WorkflowState:
     state.enter_node("repair")
     state.emit({"type": "stage", "name": "Repairing itinerary"})
 
-    # Backup the original itinerary for merging later
-    state.original_itinerary = state.itinerary
+    # Backup the original itinerary for merging later. When one day is regenerated,
+    # the original is the user's saved plan and must stay whole.
+    is_partial = state.planning_mode == "PARTIAL"
+    if not is_partial:
+        state.original_itinerary = state.itinerary
 
     # Identify which days to repair
     target_days = getattr(state.violation_report, "target_days", []) if state.violation_report else []
     
-    segment_expected_days = []
-    if state.request and getattr(state.request, "allocations", None) and state.target_city:
-        current_day = 1
-        for city, days_count in state.request.allocations.items():
-            if city == state.target_city:
-                segment_expected_days = list(range(current_day, current_day + days_count))
-                break
-            current_day += days_count
-            
-    if not segment_expected_days:
-        segment_expected_days = list(range(1, state.request.duration_days + 1))
-        
-    original_target_days = segment_expected_days
+    original_target_days = _segment_days(state)
 
     # Also repair any missing days
-    if state.itinerary:
+    if state.itinerary and not is_partial:
         generated_days = [d.day_number for d in state.itinerary.days]
         missing_days = [
             d for d in original_target_days if d not in generated_days
@@ -1052,41 +1241,30 @@ async def finalize_node(
     state.emit({"type": "stage", "name": "Saving itinerary"})
 
     state.itinerary.kb_miss = state.kb_miss
+    itinerary_id = None
     if state.planning_mode == "PARTIAL" and state.original_itinerary:
-        target = state.target_days[0] if state.target_days else 1
-        new_day = next(
-            (d for d in state.itinerary.days if d.day_number == target), None
-        )
-        if not new_day and state.itinerary.days:
-            new_day = state.itinerary.days[0]
-            new_day.day_number = target
+        original = state.original_itinerary
+        new_day = next(iter(state.itinerary.days), None)
+        # A repair without a usable answer hands the saved day back
+        is_new = new_day is not None and all(new_day is not d for d in original.days)
 
-        if new_day:
-            new_day.day_number = target
-            for i, d in enumerate(state.original_itinerary.days):
-                if d.day_number == target:
-                    state.original_itinerary.days[i] = new_day
-                    break
-
-            state.original_itinerary.id = (
-                state.original_itinerary.id or state.itinerary.id
-            )
-            itinerary_id = await itinerary_repo.save(state.original_itinerary)
-
-            import dataclasses
-
+        # Only this day is written, so changes made to the plan meanwhile are kept
+        if is_new and await itinerary_repo.update_day(original.id, new_day):
+            itinerary_id = original.id
             state.emit(
                 {
                     "type": "done",
                     "id": itinerary_id,
-                    "day": dataclasses.asdict(new_day),
                     "kb_miss": state.kb_miss,
-                    "is_complete": state.original_itinerary.is_complete(),
+                    "is_complete": original.is_complete(),
                 }
             )
         else:
             state.emit(
-                {"type": "error", "message": "Failed to extract regenerated day."}
+                {
+                    "type": "error",
+                    "message": "This day could not be regenerated. Your saved day was kept.",
+                }
             )
     else:
         itinerary_id = await itinerary_repo.save(state.itinerary)

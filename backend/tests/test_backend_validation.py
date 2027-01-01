@@ -125,8 +125,10 @@ def test_5_duplicate_venue():
     constraints = {"expected_days": 2}
     vr = ItineraryValidator.validate(iti, constraints)
     
-    assert not vr.is_valid
-    assert any("Duplicate activity" in v for v in vr.hard_violations)
+    # Repeats are cleaned up in place and reported, without an LLM repair pass
+    assert vr.is_valid
+    assert any("Duplicate activity" in v for v in vr.poi_soft)
+    assert not any(a.location for a in (iti.days[1].afternoon,))
     
     # After repair (simulate fixing it)
     iti.days[1].afternoon.location = "Different Temple"

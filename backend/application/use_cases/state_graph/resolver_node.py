@@ -26,7 +26,7 @@ async def resolver_node(
     if not state.request or not state.request.destinations:
         return state
 
-    contexts = []
+    contexts: dict[str, str] = {}
     first_lat = None
     first_lon = None
 
@@ -39,7 +39,7 @@ async def resolver_node(
             canonical = state.request.resolved_destinations[dest_name]
             if canonical.is_verified:
                 grounding_text = f"Destination: {canonical.display_name}. Coordinates: {canonical.latitude}, {canonical.longitude}."
-                contexts.append(grounding_text)
+                contexts[dest_name] = grounding_text
                 if canonical.latitude is not None and canonical.longitude is not None:
                     state.constraints["city_coordinates"][dest_name.lower()] = (canonical.latitude, canonical.longitude)
                 if first_lat is None:
@@ -49,7 +49,7 @@ async def resolver_node(
             # Fallback for tests or missing integration
             ctx = await resolver.resolve(dest_name)
             if ctx:
-                contexts.append(ctx.grounding_text)
+                contexts[dest_name] = ctx.grounding_text
                 if ctx.lat is not None and ctx.lon is not None:
                     state.constraints["city_coordinates"][dest_name.lower()] = (ctx.lat, ctx.lon)
                 if first_lat is None:
@@ -59,7 +59,8 @@ async def resolver_node(
     if contexts:
         # Join multiple destination contexts if it's a multi-city trip
         state.registry_context = {
-            "grounding": " ".join(contexts),
+            "grounding": " ".join(contexts.values()),
+            "by_destination": contexts,
             "lat": first_lat,
             "lon": first_lon,
         }

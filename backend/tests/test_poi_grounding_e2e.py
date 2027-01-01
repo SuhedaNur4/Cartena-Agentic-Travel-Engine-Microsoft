@@ -127,6 +127,7 @@ async def test_1_real_poi_grounding(engine, base_request):
         is_verified=True,
     )
     base_request.resolved_destinations["Kyoto"] = place
+    base_request.allocations["Kyoto"] = 1  # set by the allocation engine in production
     
     # Mock Overpass to return some venues
     mock_poi_adapter = AsyncMock()
@@ -151,17 +152,19 @@ async def test_1_real_poi_grounding(engine, base_request):
     assert kyoto_resolved is not None
     assert isinstance(kyoto_resolved, CanonicalPlace)
     
-    # 3. poi_context is populated
-    assert state.poi_context
-    assert len(state.poi_context) > 0
+    # 3. The day's venue lists are populated
+    activities, dining = state.daily_poi_context[1], state.daily_dining_context[1]
+    assert any("Kinkaku-ji (museum)" in line for line in activities)
+    assert any("%Arabica Kyoto (cafe)" in line for line in dining)
     
-    # 4. Prompt contains [VERIFIED VENUES (POIs)]
-    assert "[VERIFIED VENUES (POIs)]" in state.user_prompt
-    assert "cafe" in state.user_prompt.lower() or "restaurant" in state.user_prompt.lower() or "museum" in state.user_prompt.lower()
-    
-    # 5. LLM receives actual POI candidates
-    # We verify this by ensuring poi_context has elements like "- Name (category)"
-    assert any("-" in c and "(" in c for c in state.poi_context)
+    # 4. The places are chosen already; the LLM is only asked to describe them
+    assert "- Kinkaku-ji — [sentence]" in state.user_prompt
+    assert "Breakfast: %Arabica Kyoto — [dish]" in state.user_prompt
+
+    # 5. Whatever it answers, the plan has these places
+    day = state.itinerary.days[0]
+    assert day.morning.location == "Kinkaku-ji" and day.morning.is_verified
+    assert day.meals.breakfast_venue == "%Arabica Kyoto"
     
     # 6. Final itinerary should be valid
     assert state.status == "success"

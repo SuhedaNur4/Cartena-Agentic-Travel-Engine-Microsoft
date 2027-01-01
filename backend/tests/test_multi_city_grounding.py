@@ -168,9 +168,10 @@ async def test_pipeline_multi_city(engine, city):
         assert day_dto.morning.lat == MOCK_POIS[city][0].latitude
         assert day_dto.morning.lon == MOCK_POIS[city][0].longitude
 
+@pytest.mark.usefixtures("days_without_a_plan")
 @pytest.mark.asyncio
-async def test_hallucination_triggers_repair(engine):
-    # Test Kyoto specifically for hallucination and repair
+async def test_hallucinated_venue_stays_unverified(engine):
+    # An unknown venue is kept as text; it must not get a badge or coordinates
     city = "Kyoto"
     request = TripRequest(
         destinations=[city],
@@ -199,14 +200,11 @@ async def test_hallucination_triggers_repair(engine):
         events.append(event)
         
     done_events = [e for e in events if e["type"] == "done"]
-    assert len(done_events) > 0, "Repair loop failed"
+    assert len(done_events) > 0, "Generation failed"
     
-    # Ensure generator was called twice (initial + repair)
-    assert call_count == 2
+    assert call_count == 1  # not a reason for another LLM pass
     
-    # Verify the final saved itinerary is verified correctly
     saved_itinerary = engine._repo.save.call_args[0][0]
     day = saved_itinerary.days[0]
-    assert day.morning.is_verified == True
-    assert day.morning.lat == MOCK_POIS[city][0].latitude
-    assert day.morning.lon == MOCK_POIS[city][0].longitude
+    assert day.morning.is_verified is False
+    assert day.morning.lat is None and day.morning.lon is None

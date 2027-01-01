@@ -19,7 +19,7 @@ import pytest
 import pytest_asyncio
 import json
 from unittest.mock import AsyncMock, MagicMock, patch
-from dataclasses import dataclass, field
+from dataclasses import replace
 
 from backend.application.services.poi_search_service import POISearchService
 from backend.application.services.cached_poi_provider import CachedPOIProvider
@@ -27,6 +27,8 @@ from backend.application.ports.poi_discovery_port import IPOIDiscovery
 from backend.domain.models.poi import DiscoveredPOI, POISearchQuery
 from backend.domain.models.place import CanonicalPlace
 from backend.domain.services import prompt_builder
+from backend.domain.services.poi_normalizer import POINormalizer
+from backend.domain.services.poi_registry import POIRegistry
 
 
 # ── Shared fixtures ──────────────────────────────────────────────────────────
@@ -60,6 +62,12 @@ def _poi(name: str, cat: str = "museum",
         longitude=lon,
         address="1 Test St",
     )
+
+
+def registry_of(*pois: DiscoveredPOI) -> dict:
+    """Validator constraints holding the given venues, as planner_node builds them."""
+    normalizer = POINormalizer()
+    return {"poi_registry": POIRegistry([normalizer.normalize(p, _place()) for p in pois])}
 
 
 class StubProvider(IPOIDiscovery):
@@ -151,7 +159,7 @@ async def test_all_expansion_steps_empty_returns_empty_no_fake_venues():
 
 @pytest.mark.asyncio
 async def test_candidates_reach_planner_poi_context(engine, base_request):
-    """Candidates from a mock provider populate state.poi_context."""
+    """Candidates from a mock provider populate the day's venue list."""
     mock_discovery = AsyncMock(spec=IPOIDiscovery)
     mock_discovery.search = AsyncMock(return_value=[
         _poi("Senso-ji Temple", "monument", 35.7148, 139.7967),
@@ -196,8 +204,7 @@ async def test_candidates_reach_planner_poi_context(engine, base_request):
             pass
         state = spy.call_args_list[-1][0][0]
 
-    assert len(state.poi_context) >= 1
-    assert any("Senso-ji" in item for item in state.poi_context)
+    assert any("Senso-ji" in line for line in state.daily_poi_context[1])
 
 
 # ── 6. discovered_pois contains the same structured DiscoveredPOI objects ────
@@ -375,10 +382,7 @@ def test_existing_grounding_still_verifies_venue():
     )
     itinerary = Itinerary(days=[day], trip_request=req, model_used="mock")
 
-    constraints = {
-        "poi_context": [" - Tokyo National Museum (museum)"],
-        "discovered_pois": {"Tokyo National Museum": museum},
-    }
+    constraints = registry_of(museum)
     report = ItineraryValidator.validate(itinerary, constraints)
 
     # The grounding should assign real coords from DiscoveredPOI (not LLM)
@@ -434,10 +438,7 @@ def test_verified_coordinates_from_discovered_poi_not_llm():
     )
     itinerary = Itinerary(days=[day], trip_request=req, model_used="mock")
 
-    constraints = {
-        "poi_context": [" - Tokyo National Museum (museum)"],
-        "discovered_pois": {"Tokyo National Museum": museum},
-    }
+    constraints = registry_of(museum)
     ItineraryValidator.validate(itinerary, constraints)
 
     # Validator must overwrite LLM coords with real POI coords
@@ -449,11 +450,11 @@ def test_verified_coordinates_from_discovered_poi_not_llm():
 # ── CachedPOIProvider tests ──────────────────────────────────────────────────
 
 @pytest.mark.asyncio
-async def test_cached_provider_returns_cached_result_on_second_call():
-    venue = _poi("Museum A")
+async def test_cached_provider_returns_cached_result_on_second_call(tmp_path):
+    venue = replace(_poi("Museum A"), canonical_place=_place("Nara"))
     inner = StubProvider([[venue], []])   # Second call returns nothing (proves cache used)
-    cached = CachedPOIProvider(inner)
-    query = POISearchQuery(location=_place(), categories=["museum"])
+    cached = CachedPOIProvider(inner, db_path=str(tmp_path / "cache.sqlite"))
+    query = POISearchQuery(location=_place("Nara"), categories=["museum"])
 
     first = await cached.search(query)
     second = await cached.search(query)
@@ -463,14 +464,14 @@ async def test_cached_provider_returns_cached_result_on_second_call():
 
 
 @pytest.mark.asyncio
-async def test_cached_provider_different_queries_not_conflated():
+async def test_cached_provider_different_queries_not_conflated(tmp_path):
     venue_a = _poi("Museum A")
     venue_b = _poi("Bar B", "bar")
     inner = StubProvider([[venue_a], [venue_b]])
-    cached = CachedPOIProvider(inner)
+    cached = CachedPOIProvider(inner, db_path=str(tmp_path / "cache.sqlite"))
 
-    q1 = POISearchQuery(location=_place(), categories=["museum"])
-    q2 = POISearchQuery(location=_place(), categories=["bar"])
+    q1 = POISearchQuery(location=_place("Nara"), categories=["museum"])
+    q2 = POISearchQuery(location=_place("Nara"), categories=["bar"])
 
     r1 = await cached.search(q1)
     r2 = await cached.search(q2)

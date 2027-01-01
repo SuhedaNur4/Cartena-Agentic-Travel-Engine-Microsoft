@@ -4,10 +4,13 @@ from unittest.mock import patch
 from unittest.mock import patch, MagicMock, AsyncMock
 from backend.domain.models.trip_request import TripRequest, BudgetLevel, Interest
 from backend.domain.models.place import CanonicalPlace
+from backend.domain.models.poi import DiscoveredPOI
 from backend.application.use_cases.state_graph.core import StateGraphEngine
 from backend.infrastructure.adapters.nominatim_place_resolver import NominatimPlaceResolver
 from backend.infrastructure.adapters.overpass_poi_adapter import OverpassPOIAdapter
 from backend.application.use_cases.state_graph.nodes import generator_node
+
+pytestmark = pytest.mark.usefixtures("days_without_a_plan")
 
 @pytest.fixture
 def engine():
@@ -56,19 +59,19 @@ def make_multi_day_json(d2_morning_loc, d2_afternoon_loc, d2_evening_loc, d4_mor
           "title": "Day 1 Valid",
           "city": "Kyoto",
           "morning": {
-            "description": "Morning", "location": "Valid Alpha Museum 1",
+            "description": "Morning at " + "Valid Alpha Museum 1", "location": "Valid Alpha Museum 1",
             "why_recommended": "Culture", "duration_estimate": "2h", "cost_estimate": "$0",
             "reservation_needed": False, "transport_suggestion": "walk", "city": "Kyoto",
             "lat": 35.0, "lon": 135.7
           },
           "afternoon": {
-            "description": "Afternoon", "location": "Valid Beta Cafe 1",
+            "description": "Afternoon at " + "Valid Beta Cafe 1", "location": "Valid Beta Cafe 1",
             "why_recommended": "Food", "duration_estimate": "2h", "cost_estimate": "$0",
             "reservation_needed": False, "transport_suggestion": "walk", "city": "Kyoto",
             "lat": 35.0, "lon": 135.7
           },
           "evening": {
-            "description": "Evening", "location": "Valid Gamma Park 1",
+            "description": "Evening at " + "Valid Gamma Park 1", "location": "Valid Gamma Park 1",
             "why_recommended": "Relax", "duration_estimate": "2h", "cost_estimate": "$0",
             "reservation_needed": False, "transport_suggestion": "walk", "city": "Kyoto",
             "lat": 35.0, "lon": 135.7
@@ -84,19 +87,19 @@ def make_multi_day_json(d2_morning_loc, d2_afternoon_loc, d2_evening_loc, d4_mor
           "title": "Day 2 Test",
           "city": "Kyoto",
           "morning": {
-            "description": "Morning", "location": d2_morning_loc,
+            "description": "Morning at " + d2_morning_loc, "location": d2_morning_loc,
             "why_recommended": "Culture", "duration_estimate": "2h", "cost_estimate": "$0",
             "reservation_needed": False, "transport_suggestion": "walk", "city": "Kyoto",
             "lat": 35.0, "lon": 135.7
           },
           "afternoon": {
-            "description": "Afternoon", "location": d2_afternoon_loc,
+            "description": "Afternoon at " + d2_afternoon_loc, "location": d2_afternoon_loc,
             "why_recommended": "Nature", "duration_estimate": "2h", "cost_estimate": "$0",
             "reservation_needed": False, "transport_suggestion": "walk", "city": "Kyoto",
             "lat": 35.0, "lon": 135.7
           },
           "evening": {
-            "description": "Evening", "location": d2_evening_loc,
+            "description": "Evening at " + d2_evening_loc, "location": d2_evening_loc,
             "why_recommended": "Relax", "duration_estimate": "2h", "cost_estimate": "$0",
             "reservation_needed": False, "transport_suggestion": "walk", "city": "Kyoto",
             "lat": 35.0, "lon": 135.7
@@ -112,19 +115,19 @@ def make_multi_day_json(d2_morning_loc, d2_afternoon_loc, d2_evening_loc, d4_mor
           "title": "Day 3 Valid",
           "city": "Kyoto",
           "morning": {
-            "description": "Morning", "location": "Valid Delta Shrine 3",
+            "description": "Morning at " + "Valid Delta Shrine 3", "location": "Valid Delta Shrine 3",
             "why_recommended": "Culture", "duration_estimate": "2h", "cost_estimate": "$0",
             "reservation_needed": False, "transport_suggestion": "walk", "city": "Kyoto",
             "lat": 35.0, "lon": 135.7
           },
           "afternoon": {
-            "description": "Afternoon", "location": "Valid Epsilon Rest 3",
+            "description": "Afternoon at " + "Valid Epsilon Rest 3", "location": "Valid Epsilon Rest 3",
             "why_recommended": "Relax", "duration_estimate": "2h", "cost_estimate": "$0",
             "reservation_needed": False, "transport_suggestion": "walk", "city": "Kyoto",
             "lat": 35.0, "lon": 135.7
           },
           "evening": {
-            "description": "Evening", "location": "Valid Zeta Walk 3",
+            "description": "Evening at " + "Valid Zeta Walk 3", "location": "Valid Zeta Walk 3",
             "why_recommended": "Nature", "duration_estimate": "2h", "cost_estimate": "$0",
             "reservation_needed": False, "transport_suggestion": "walk", "city": "Kyoto",
             "lat": 35.0, "lon": 135.7
@@ -143,19 +146,19 @@ def make_multi_day_json(d2_morning_loc, d2_afternoon_loc, d2_evening_loc, d4_mor
           "title": "Day 4 Test",
           "city": "Kyoto",
           "morning": {
-            "description": "Morning", "location": d4_morning_loc,
+            "description": "Morning at " + d4_morning_loc, "location": d4_morning_loc,
             "why_recommended": "Culture", "duration_estimate": "2h", "cost_estimate": "$0",
             "reservation_needed": False, "transport_suggestion": "walk", "city": "Kyoto",
             "lat": 35.0, "lon": 135.7
           },
           "afternoon": {
-            "description": "Afternoon", "location": d4_afternoon_loc,
+            "description": "Afternoon at " + d4_afternoon_loc, "location": d4_afternoon_loc,
             "why_recommended": "Nature", "duration_estimate": "2h", "cost_estimate": "$0",
             "reservation_needed": False, "transport_suggestion": "walk", "city": "Kyoto",
             "lat": 35.0, "lon": 135.7
           },
           "evening": {
-            "description": "Evening", "location": "Valid Iota Park 4",
+            "description": "Evening at " + "Valid Iota Park 4", "location": "Valid Iota Park 4",
             "why_recommended": "Relax", "duration_estimate": "2h", "cost_estimate": "$0",
             "reservation_needed": False, "transport_suggestion": "walk", "city": "Kyoto",
             "lat": 35.0, "lon": 135.7
@@ -173,37 +176,22 @@ def make_multi_day_json(d2_morning_loc, d2_afternoon_loc, d2_evening_loc, d4_mor
     return '{"days": ' + str(days_list).replace("'", '"').replace("False", "false") + ', "model_used": "mock"}'
 
 def create_mock_pois():
-    # Actually let's just create a small dataclass to act as DiscoveredPOI!
-    from dataclasses import dataclass
-    
-    @dataclass
-    class MockPOI:
-        name: str
-        category: str
-        latitude: float
-        longitude: float
-        address: str = "Mock Address"
-        description: str = "Mock Description"
-        poi_id: str = "mock_id"
-        open_hours: str = "Mock Hours"
-        rating: float = None
-        
     pois = [
-        MockPOI("Valid Alpha Museum 1", "museum", 35.01, 135.76),
-        MockPOI("Valid Beta Cafe 1", "cafe", 35.011, 135.761),
-        MockPOI("Valid Gamma Park 1", "park", 35.012, 135.762),
-        MockPOI("Valid Delta Shrine 3", "historical", 35.02, 135.75),
-        MockPOI("Valid Epsilon Rest 3", "restaurant", 35.021, 135.751),
-        MockPOI("Valid Zeta Walk 3", "park", 35.022, 135.752),
-        MockPOI("North Alpha Museum", "museum", 35.10, 135.76),
-        MockPOI("South Beta Cafe", "cafe", 34.90, 135.76),
-        MockPOI("Far South Gamma Cafe", "cafe", 34.50, 135.76),
-        MockPOI("North Delta Cafe", "cafe", 35.11, 135.76),
-        MockPOI("North Epsilon Park", "park", 35.12, 135.76),
-        MockPOI("East Zeta Shrine", "historical", 35.0, 136.0),
-        MockPOI("West Eta Rest", "restaurant", 35.0, 135.4),
-        MockPOI("East Theta Rest", "restaurant", 35.0, 136.01),
-        MockPOI("Valid Iota Park 4", "park", 35.0, 136.02),
+        DiscoveredPOI("Valid Alpha Museum 1", "museum", 35.01, 135.76),
+        DiscoveredPOI("Valid Beta Cafe 1", "cafe", 35.011, 135.761),
+        DiscoveredPOI("Valid Gamma Park 1", "park", 35.012, 135.762),
+        DiscoveredPOI("Valid Delta Shrine 3", "historical", 35.02, 135.75),
+        DiscoveredPOI("Valid Epsilon Rest 3", "restaurant", 35.021, 135.751),
+        DiscoveredPOI("Valid Zeta Walk 3", "park", 35.022, 135.752),
+        DiscoveredPOI("North Alpha Museum", "museum", 35.10, 135.76),
+        DiscoveredPOI("South Beta Cafe", "cafe", 34.90, 135.76),
+        DiscoveredPOI("Far South Gamma Cafe", "cafe", 34.50, 135.76),
+        DiscoveredPOI("North Delta Cafe", "cafe", 35.11, 135.76),
+        DiscoveredPOI("North Epsilon Park", "park", 35.12, 135.76),
+        DiscoveredPOI("East Zeta Shrine", "historical", 35.0, 136.0),
+        DiscoveredPOI("West Eta Rest", "restaurant", 35.0, 135.5),
+        DiscoveredPOI("East Theta Rest", "restaurant", 35.0, 136.01),
+        DiscoveredPOI("Valid Iota Park 4", "park", 35.0, 136.02),
     ]
         
     return pois
@@ -212,7 +200,7 @@ def create_mock_pois():
 async def test_partial_repair_behavior(engine, base_request):
     with patch('backend.application.services.poi_search_service.POI_CATEGORY_TOP_K', 100):
         """
-        PHASE 6C.1: Day 1 valid, Day 2 hard jump, Day 3 valid.
+        PHASE 6C.1: Day 1 valid, Day 2 backtracks, Day 3 valid.
         Verify Day 2 is repaired, Days 1 and 3 are unchanged.
         """
         mock_discovery = MagicMock()
@@ -220,8 +208,8 @@ async def test_partial_repair_behavior(engine, base_request):
         return_value=create_mock_pois())
         engine._poi_discovery = mock_discovery
     
-        # Attempt 1: Day 2 has a hard jump (>50km) between North Museum and Far South Cafe
-        json_fail = make_multi_day_json("North Alpha Museum", "Far South Gamma Cafe", "North Epsilon Park")
+        # Attempt 1: Day 2 goes north -> south -> north (severe backtracking)
+        json_fail = make_multi_day_json("North Alpha Museum", "South Beta Cafe", "North Epsilon Park")
     
         # Attempt 2: Day 2 is fixed (North Museum -> North Cafe -> North Park). The LLM is instructed to return ONLY the repaired day.
         json_pass = make_multi_day_json("North Alpha Museum", "North Delta Cafe", "North Epsilon Park", return_days=[2])
@@ -287,8 +275,8 @@ async def test_multiple_violations(engine):
         return_value=create_mock_pois())
         engine._poi_discovery = mock_discovery
         
-        # Attempt 1: Day 2 and Day 4 have hard jumps
-        json_fail = make_multi_day_json("North Alpha Museum", "Far South Gamma Cafe", "North Epsilon Park", "East Zeta Shrine", "West Eta Rest", 4)
+        # Attempt 1: Day 2 and Day 4 backtrack
+        json_fail = make_multi_day_json("North Alpha Museum", "South Beta Cafe", "North Epsilon Park", "East Zeta Shrine", "West Eta Rest", 4)
         
         # Attempt 2: Both Day 2 and Day 4 are fixed
         json_pass = make_multi_day_json("North Alpha Museum", "North Delta Cafe", "North Epsilon Park", "East Zeta Shrine", "East Theta Rest", 4, return_days=[2, 4])
@@ -329,15 +317,15 @@ async def test_repair_safety(engine, base_request):
     with patch('backend.application.services.poi_search_service.POI_CATEGORY_TOP_K', 100):
         """
         PHASE 6C.3: Repair cannot introduce unverified venue.
-        If repaired LLM output hallucinates a venue, POI validator must reject it.
+        A hallucinated venue in the repaired output stays unverified and has no coordinates.
         """
         mock_discovery = MagicMock()
         mock_discovery.search = AsyncMock(
         return_value=create_mock_pois())
         engine._poi_discovery = mock_discovery
     
-        # Attempt 1: Day 2 has a hard jump
-        json_fail_1 = make_multi_day_json("North Alpha Museum", "Far South Gamma Cafe", "North Epsilon Park")
+        # Attempt 1: Day 2 backtracks
+        json_fail_1 = make_multi_day_json("North Alpha Museum", "South Beta Cafe", "North Epsilon Park")
     
         # Attempt 2: Day 2 "fixed" distance but hallucinates "Fake North Cafe"
         json_fail_2 = make_multi_day_json("North Alpha Museum", "Fake North Cafe", "North Epsilon Park", return_days=[2])
@@ -365,10 +353,10 @@ async def test_repair_safety(engine, base_request):
             state = spy_gen.call_args_list[-1][0][0]
         
         repair_events = [e for e in state.trace_events if e.node == "repair"]
-        # It repaired twice! (Once for jump, once for hallucination)
-        assert len(repair_events) == 2
+        # Only the route is repaired; an unknown name alone does not trigger another pass
+        assert len(repair_events) == 1
         assert state.status == "success"
     
         days = state.itinerary.days
-        assert days[1].afternoon.location == "North Delta Cafe"
-        assert days[1].afternoon.is_verified is True
+        assert days[1].afternoon.is_verified is False
+        assert days[1].afternoon.lat is None

@@ -63,9 +63,27 @@ from backend.application.use_cases.state_graph.router import (
     route_after_validator,
 )
 from backend.application.use_cases.state_graph.state import WorkflowState
+from backend.core.exceptions import LLMUnavailableError, public_error_message
 from backend.domain.models.trip_request import TripRequest
 
 logger = logging.getLogger(__name__)
+
+
+def _city_to_repair(state: WorkflowState, target_days: list[int]) -> str | None:
+    """The city of the first day that needs repair, or the last stop when no day is named."""
+    for day in state.itinerary.days:
+        if day.day_number in target_days and getattr(day, "city", None):
+            return day.city
+    mapping = (state.constraints or {}).get("expected_day_mapping") or {}
+    for number in target_days:
+        if number in mapping:
+            return mapping[number]
+    first = 1
+    for city, count in (state.request.allocations or {}).items():
+        if any(first <= number < first + count for number in target_days):
+            return city
+        first += count
+    return state.request.destinations[-1] if state.request.destinations else None
 
 
 class StateGraphEngine:
@@ -361,6 +379,16 @@ class StateGraphEngine:
                                 await asyncio.sleep(0.05)
 
                             state = generator_task.result()
+                        except LLMUnavailableError:
+                            if not (state.itinerary and state.itinerary.days):
+                                raise
+                            # The model was lost during a repair: keep the plan it had already made
+                            logger.warning("LLM lost while repairing %s. Keeping the unrepaired itinerary.", city)
+                            state.emit({
+                                "type": "stage",
+                                "name": f"Repair Exhausted - Proceeding with imperfect itinerary for {city}"
+                            })
+                            break
                         except (asyncio.CancelledError, GeneratorExit):
                             if not generator_task.done():
                                 generator_task.cancel()
@@ -511,44 +539,14 @@ class StateGraphEngine:
                     state.constraints["expected_days"] = state.request.duration_days
                 
                 global_repair_attempts = 0
-                while global_repair_attempts < state.max_repairs:
-                    vr = ItineraryValidator.validate(state.itinerary, state.constraints)
-                    if vr.is_valid:
-                        break
-                    
+                vr = ItineraryValidator.validate(state.itinerary, state.constraints)
+                while not vr.is_valid and global_repair_attempts < state.max_repairs:
                     logger.warning("Global validation failed: %s", " | ".join(vr.hard_violations))
                     state.violation_report = vr
                     state.status = "repair"
                     state.original_itinerary = copy.deepcopy(state.itinerary)
                     
-                    # Determine which city needs to be repaired based on target_days
-                    affected_city = None
-                    if vr.target_days:
-                        for d in state.itinerary.days:
-                            if d.day_number in vr.target_days:
-                                affected_city = getattr(d, "city", None)
-                                if affected_city:
-                                    break
-                    if not affected_city and state.constraints and "expected_day_mapping" in state.constraints:
-                        for td in (vr.target_days or []):
-                            if td in state.constraints["expected_day_mapping"]:
-                                affected_city = state.constraints["expected_day_mapping"][td]
-                                break
-                    if not affected_city and state.request and getattr(state.request, "allocations", None):
-                        curr = 1
-                        for c, cnt in state.request.allocations.items():
-                            for td in (vr.target_days or []):
-                                if curr <= td < curr + cnt:
-                                    affected_city = c
-                                    break
-                            if affected_city:
-                                break
-                            curr += cnt
-                    if not affected_city and state.request and state.request.destinations:
-                        affected_city = state.request.destinations[-1]
-
-                    if affected_city:
-                        state.target_city = affected_city
+                    state.target_city = _city_to_repair(state, vr.target_days) or state.target_city
                         
                     state.repair_attempts = 0 # reset for the segment generator
                     state = await repair_node(state)
@@ -558,7 +556,11 @@ class StateGraphEngine:
                     async for event in drain():
                         yield event
                         
-                    state = await generator_node(state, self._llm)
+                    try:
+                        state = await generator_node(state, self._llm)
+                    except LLMUnavailableError:
+                        logger.warning("LLM lost during the global repair. Keeping the unrepaired itinerary.")
+                        break
                     
                     async for event in drain():
                         yield event
@@ -570,12 +572,13 @@ class StateGraphEngine:
                     
                     if not getattr(state, "itinerary", None) or state.status == "failed":
                         # Cannot continue if parser failed completely
-                        vr.is_valid = False
                         break 
                         
                     global_repair_attempts += 1
+                    # The new answer is validated too, also after the last repair
+                    vr = ItineraryValidator.validate(state.itinerary, state.constraints)
                     
-                if global_repair_attempts >= state.max_repairs and not vr.is_valid:
+                if not vr.is_valid:
                     if state.itinerary and state.itinerary.days:
                         logger.warning(
                             "Global repair loop exhausted after %d attempts. Proceeding with best-effort itinerary.",
@@ -603,5 +606,5 @@ class StateGraphEngine:
 
         except Exception as exc:  # noqa: BLE001
             logger.exception("Unhandled exception in StateGraphEngine: %s", exc)
-            yield {"type": "error", "message": str(exc)}
+            yield {"type": "error", "message": public_error_message(exc)}
             await _save_trace("EXCEPTION")
