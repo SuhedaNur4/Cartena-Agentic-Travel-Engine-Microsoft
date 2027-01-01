@@ -64,6 +64,17 @@ class TestRoundTrip:
         assert loaded.destinations == ("Tokyo",)
         assert loaded.raw_response == "RAW-RESPONSE-MARKER"
 
+    async def test_get_row_saved_before_destinations_column(self, repo):
+        """Old rows hold the column default "[]"; the city is only in `destination`."""
+        saved_id = await repo.save(make_itinerary())
+        async with aiosqlite.connect(repo._db_path) as db:
+            await db.execute("UPDATE itineraries SET destinations_json = '[]'")
+            await db.commit()
+
+        loaded = await repo.get(saved_id)
+
+        assert loaded.destinations == ("Tokyo",)
+
     async def test_get_missing_returns_none(self, repo):
         assert await repo.get("yok-boyle-bir-id") is None
 

@@ -25,6 +25,7 @@ from backend.domain.models.itinerary import (
     MealSuggestion,
 )
 from backend.domain.models.trip_request import BudgetLevel, Interest, TripRequest
+from backend.domain.services.day_cities import fill_day_cities
 
 logger = logging.getLogger(__name__)
 
@@ -96,6 +97,53 @@ _MIGRATIONS: list[tuple[str, str]] = [
 ]
 
 
+def _activity_to_json(act: ActivityBlock) -> dict:
+    return {
+        "description": act.description,
+        "location": act.location,
+        "why_recommended": act.why_recommended,
+        "duration_estimate": act.duration_estimate,
+        "cost_estimate": act.cost_estimate,
+        "reservation_needed": act.reservation_needed,
+        "transport_suggestion": act.transport_suggestion,
+        "lat": getattr(act, "lat", None),
+        "lon": getattr(act, "lon", None),
+        "is_verified": getattr(act, "is_verified", False),
+        "city": getattr(act, "city", ""),
+        "more_stops": [_activity_to_json(stop) for stop in act.more_stops],
+    }
+
+
+def _day_to_json(day: Day) -> dict:
+    """The stored form of a day, the same for a new plan and an edited day."""
+    return {
+        "day_number": day.day_number,
+        "title": day.title,
+        "morning": _activity_to_json(day.morning),
+        "afternoon": _activity_to_json(day.afternoon),
+        "evening": _activity_to_json(day.evening),
+        "city": getattr(day, "city", ""),
+        "local_transport": getattr(day, "local_transport", ""),
+        "meals": {
+            "breakfast": day.meals.breakfast,
+            "lunch": day.meals.lunch,
+            "dinner": day.meals.dinner,
+            "breakfast_venue": getattr(day.meals, "breakfast_venue", ""),
+            "lunch_venue": getattr(day.meals, "lunch_venue", ""),
+            "dinner_venue": getattr(day.meals, "dinner_venue", ""),
+            "breakfast_lat": getattr(day.meals, "breakfast_lat", None),
+            "breakfast_lon": getattr(day.meals, "breakfast_lon", None),
+            "lunch_lat": getattr(day.meals, "lunch_lat", None),
+            "lunch_lon": getattr(day.meals, "lunch_lon", None),
+            "dinner_lat": getattr(day.meals, "dinner_lat", None),
+            "dinner_lon": getattr(day.meals, "dinner_lon", None),
+        },
+        "budget_estimate": day.budget_estimate.value,
+        "tips": day.tips,
+        "venues_fixed": day.venues_fixed,
+    }
+
+
 class SQLiteItineraryRepository(IItineraryRepository):
 
     def __init__(self, db_path: str) -> None:
@@ -122,70 +170,7 @@ class SQLiteItineraryRepository(IItineraryRepository):
         if not itinerary.id:
             itinerary.id = str(uuid.uuid4())
 
-        days_data = [
-            {
-                "day_number": d.day_number,
-                "title": d.title,
-                "morning": {
-                    "description": d.morning.description,
-                    "location": d.morning.location,
-                    "why_recommended": d.morning.why_recommended,
-                    "duration_estimate": d.morning.duration_estimate,
-                    "cost_estimate": d.morning.cost_estimate,
-                    "reservation_needed": d.morning.reservation_needed,
-                    "transport_suggestion": d.morning.transport_suggestion,
-                    "lat": getattr(d.morning, "lat", None),
-                    "lon": getattr(d.morning, "lon", None),
-                    "is_verified": getattr(d.morning, "is_verified", False),
-                    "city": getattr(d.morning, "city", ""),
-                },
-                "afternoon": {
-                    "description": d.afternoon.description,
-                    "location": d.afternoon.location,
-                    "why_recommended": d.afternoon.why_recommended,
-                    "duration_estimate": d.afternoon.duration_estimate,
-                    "cost_estimate": d.afternoon.cost_estimate,
-                    "reservation_needed": d.afternoon.reservation_needed,
-                    "transport_suggestion": d.afternoon.transport_suggestion,
-                    "lat": getattr(d.afternoon, "lat", None),
-                    "lon": getattr(d.afternoon, "lon", None),
-                    "is_verified": getattr(d.afternoon, "is_verified", False),
-                    "city": getattr(d.afternoon, "city", ""),
-                },
-                "evening": {
-                    "description": d.evening.description,
-                    "location": d.evening.location,
-                    "why_recommended": d.evening.why_recommended,
-                    "duration_estimate": d.evening.duration_estimate,
-                    "cost_estimate": d.evening.cost_estimate,
-                    "reservation_needed": d.evening.reservation_needed,
-                    "transport_suggestion": d.evening.transport_suggestion,
-                    "lat": getattr(d.evening, "lat", None),
-                    "lon": getattr(d.evening, "lon", None),
-                    "is_verified": getattr(d.evening, "is_verified", False),
-                    "city": getattr(d.evening, "city", ""),
-                },
-                "city": getattr(d, "city", ""),
-                "local_transport": getattr(d, "local_transport", ""),
-                "meals": {
-                    "breakfast": d.meals.breakfast,
-                    "lunch": d.meals.lunch,
-                    "dinner": d.meals.dinner,
-                    "breakfast_venue": getattr(d.meals, "breakfast_venue", ""),
-                    "lunch_venue": getattr(d.meals, "lunch_venue", ""),
-                    "dinner_venue": getattr(d.meals, "dinner_venue", ""),
-                    "breakfast_lat": getattr(d.meals, "breakfast_lat", None),
-                    "breakfast_lon": getattr(d.meals, "breakfast_lon", None),
-                    "lunch_lat": getattr(d.meals, "lunch_lat", None),
-                    "lunch_lon": getattr(d.meals, "lunch_lon", None),
-                    "dinner_lat": getattr(d.meals, "dinner_lat", None),
-                    "dinner_lon": getattr(d.meals, "dinner_lon", None),
-                },
-                "budget_estimate": d.budget_estimate.value,
-                "tips": d.tips,
-            }
-            for d in itinerary.days
-        ]
+        days_data = [_day_to_json(d) for d in itinerary.days]
 
         # Serialize trip_context if present
         tc_json = None
@@ -376,55 +361,7 @@ class SQLiteItineraryRepository(IItineraryRepository):
             if day_idx == -1:
                 return False
 
-            days_data[day_idx] = {
-                "day_number": day.day_number,
-                "title": day.title,
-                "morning": {
-                    "description": day.morning.description,
-                    "location": day.morning.location,
-                    "why_recommended": day.morning.why_recommended,
-                    "duration_estimate": day.morning.duration_estimate,
-                    "cost_estimate": day.morning.cost_estimate,
-                    "reservation_needed": day.morning.reservation_needed,
-                    "transport_suggestion": day.morning.transport_suggestion,
-                    "lat": getattr(day.morning, "lat", None),
-                    "lon": getattr(day.morning, "lon", None),
-                },
-                "afternoon": {
-                    "description": day.afternoon.description,
-                    "location": day.afternoon.location,
-                    "why_recommended": day.afternoon.why_recommended,
-                    "duration_estimate": day.afternoon.duration_estimate,
-                    "cost_estimate": day.afternoon.cost_estimate,
-                    "reservation_needed": day.afternoon.reservation_needed,
-                    "transport_suggestion": day.afternoon.transport_suggestion,
-                    "lat": getattr(day.afternoon, "lat", None),
-                    "lon": getattr(day.afternoon, "lon", None),
-                },
-                "evening": {
-                    "description": day.evening.description,
-                    "location": day.evening.location,
-                    "why_recommended": day.evening.why_recommended,
-                    "duration_estimate": day.evening.duration_estimate,
-                    "cost_estimate": day.evening.cost_estimate,
-                    "reservation_needed": day.evening.reservation_needed,
-                    "transport_suggestion": day.evening.transport_suggestion,
-                    "lat": getattr(day.evening, "lat", None),
-                    "lon": getattr(day.evening, "lon", None),
-                },
-                "city": getattr(day, "city", ""),
-                "local_transport": getattr(day, "local_transport", ""),
-                "meals": {
-                    "breakfast": day.meals.breakfast,
-                    "lunch": day.meals.lunch,
-                    "dinner": day.meals.dinner,
-                    "breakfast_venue": getattr(day.meals, "breakfast_venue", ""),
-                    "lunch_venue": getattr(day.meals, "lunch_venue", ""),
-                    "dinner_venue": getattr(day.meals, "dinner_venue", ""),
-                },
-                "budget_estimate": day.budget_estimate.value,
-                "tips": day.tips,
-            }
+            days_data[day_idx] = _day_to_json(day)
 
             cursor = await db.execute(
                 "UPDATE itineraries SET days_json = ? WHERE id = ?",
@@ -463,8 +400,10 @@ class SQLiteItineraryRepository(IItineraryRepository):
         destinations = (
             json.loads(row["destinations_json"])
             if "destinations_json" in keys
-            else [row["destination"]]
+            else []
         )
+        # Rows saved before the destinations_json column existed hold its default "[]"
+        destinations = destinations or [row["destination"]]
         allocations = (
             json.loads(row["allocations_json"]) if "allocations_json" in keys else {}
         )
@@ -539,6 +478,7 @@ class SQLiteItineraryRepository(IItineraryRepository):
                     is_verified=d["morning"].get("is_verified", False),
                     lat=d["morning"].get("lat"),
                     lon=d["morning"].get("lon"),
+                    more_stops=d["morning"].get("more_stops", []),
                 ),
                 afternoon=ActivityBlock(
                     d["afternoon"]["description"],
@@ -552,6 +492,7 @@ class SQLiteItineraryRepository(IItineraryRepository):
                     is_verified=d["afternoon"].get("is_verified", False),
                     lat=d["afternoon"].get("lat"),
                     lon=d["afternoon"].get("lon"),
+                    more_stops=d["afternoon"].get("more_stops", []),
                 ),
                 evening=ActivityBlock(
                     d["evening"]["description"],
@@ -565,9 +506,11 @@ class SQLiteItineraryRepository(IItineraryRepository):
                     is_verified=d["evening"].get("is_verified", False),
                     lat=d["evening"].get("lat"),
                     lon=d["evening"].get("lon"),
+                    more_stops=d["evening"].get("more_stops", []),
                 ),
                 city=d.get("city", ""),
                 local_transport=d.get("local_transport", ""),
+                venues_fixed=d.get("venues_fixed", False),
                 meals=MealSuggestion(
                     breakfast=d["meals"].get("breakfast", ""),
                     lunch=d["meals"].get("lunch", ""),
@@ -587,6 +530,7 @@ class SQLiteItineraryRepository(IItineraryRepository):
             )
             for d in days_data
         ]
+        fill_day_cities(days, trip_request)
 
         keys = row.keys()
         itinerary = Itinerary(

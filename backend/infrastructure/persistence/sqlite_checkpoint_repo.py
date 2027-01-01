@@ -346,6 +346,8 @@ class SQLiteCheckpointRepository(ICheckpointRepository):
                 int(k): v for k, v in data["daily_dining_context"].items()
             }
 
+        state.day_plans = {int(k): v for k, v in (data.get("day_plans") or {}).items()}
+
         # 5. POIRegistry reconstruction
         poi_reg_data = data.get("poi_registry")
         if poi_reg_data:
@@ -414,6 +416,7 @@ class SQLiteCheckpointRepository(ICheckpointRepository):
                     is_verified=m_data.get("is_verified", False),
                     lat=m_data.get("lat"),
                     lon=m_data.get("lon"),
+                    more_stops=m_data.get("more_stops", []),
                 )
                 afternoon = ActivityBlock(
                     description=a_data.get("description", ""),
@@ -426,6 +429,7 @@ class SQLiteCheckpointRepository(ICheckpointRepository):
                     is_verified=a_data.get("is_verified", False),
                     lat=a_data.get("lat"),
                     lon=a_data.get("lon"),
+                    more_stops=a_data.get("more_stops", []),
                 )
                 evening = ActivityBlock(
                     description=e_data.get("description", ""),
@@ -438,6 +442,7 @@ class SQLiteCheckpointRepository(ICheckpointRepository):
                     is_verified=e_data.get("is_verified", False),
                     lat=e_data.get("lat"),
                     lon=e_data.get("lon"),
+                    more_stops=e_data.get("more_stops", []),
                 )
 
                 if isinstance(meals_data, dict):
