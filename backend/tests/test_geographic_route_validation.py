@@ -52,16 +52,20 @@ LON_CENTER = -70.0
 # 1 degree of latitude is ~111 km.
 # 1 degree of longitude at 40 degrees latitude is ~85 km.
 
-from backend.domain.models.poi import DiscoveredPOI
+from backend.domain.services.poi_normalizer import NormalizedPOI
+from backend.domain.services.poi_registry import POIRegistry
 
 def get_constraints_for_acts(*acts) -> dict:
-    discovered_pois = {}
-    poi_context = []
-    for act in acts:
-        if act.is_verified and act.lat is not None:
-            discovered_pois[act.location] = DiscoveredPOI(name=act.location, category="test", latitude=act.lat, longitude=act.lon)
-            poi_context.append(f"- {act.location} (test)")
-    return {"discovered_pois": discovered_pois, "poi_context": poi_context}
+    return {
+        "poi_registry": POIRegistry([
+            NormalizedPOI(
+                poi_id=act.location, name=act.location, category="test", sub_category="activity",
+                latitude=act.lat, longitude=act.lon,
+            )
+            for act in acts
+            if act.is_verified and act.lat is not None
+        ])
+    }
 
 def test_efficient_route():
     # 1. Efficient route -> passes
@@ -93,11 +97,11 @@ def test_soft_warning_jump():
     constraints = get_constraints_for_acts(m, a, e)
     report = ItineraryValidator.validate(iti, constraints)
     assert report.is_valid  # Soft warnings don't fail validation
-    assert any("Large jump" in w and "GEOGRAPHIC_INEFFICIENCY" not in w for w in report.soft_warnings)
+    assert any("Distance jump of 33.4 km" in w for w in report.soft_warnings)
 
 
-def test_hard_violation_jump():
-    # 4. >50km jump -> HARD violation
+def test_long_jump_is_a_soft_warning():
+    # 4. >50km jump -> reported, but not worth another LLM pass
     # 0.6 deg lat = ~66 km
     m = create_activity("Alpha", LAT_CENTER, LON_CENTER)
     a = create_activity("Bravo", LAT_CENTER + 0.6, LON_CENTER)  # ~66 km away
@@ -108,8 +112,21 @@ def test_hard_violation_jump():
     
     constraints = get_constraints_for_acts(m, a, e)
     report = ItineraryValidator.validate(iti, constraints)
+    assert report.is_valid
+    assert any("Distance jump of 66.7 km" in w for w in report.quality_soft)
+
+
+def test_dispersed_day_is_a_hard_violation():
+    # >150km in one day is unrealistic -> HARD violation
+    m = create_activity("Alpha", LAT_CENTER, LON_CENTER)
+    a = create_activity("Bravo", LAT_CENTER + 0.8, LON_CENTER)
+    e = create_activity("Charlie", LAT_CENTER + 1.6, LON_CENTER)
+
+    report = ItineraryValidator.validate(
+        create_test_itinerary([create_day(1, m, a, e)]), get_constraints_for_acts(m, a, e)
+    )
     assert not report.is_valid
-    assert any("[GEOGRAPHIC_INEFFICIENCY Day 1] Unreasonable jump" in v for v in report.hard_violations)
+    assert any("geographically dispersed" in v for v in report.user_constraint_hard)
 
 
 def test_severe_backtracking():
@@ -161,11 +178,11 @@ def test_multiple_days_and_repair_prompt():
         create_activity("BravoOne", LAT_CENTER, LON_CENTER),
         create_activity("CharlieOne", LAT_CENTER, LON_CENTER)
     )
-    # Day 2: Hard Jump (> 50km)
+    # Day 2: Dispersed (> 150km)
     d2 = create_day(2,
         create_activity("AlphaTwo", LAT_CENTER, LON_CENTER),
-        create_activity("BravoTwo", LAT_CENTER + 0.6, LON_CENTER),
-        create_activity("CharlieTwo", LAT_CENTER + 0.6, LON_CENTER)
+        create_activity("BravoTwo", LAT_CENTER + 0.8, LON_CENTER),
+        create_activity("CharlieTwo", LAT_CENTER + 1.6, LON_CENTER)
     )
     # Day 3: Backtracking
     d3 = create_day(3,
@@ -186,9 +203,9 @@ def test_multiple_days_and_repair_prompt():
     assert not report.is_valid
     
     # Check violations
-    assert not any("GEOGRAPHIC_INEFFICIENCY Day 1" in v for v in report.hard_violations)
-    assert any("[GEOGRAPHIC_INEFFICIENCY Day 2] Unreasonable jump" in v for v in report.hard_violations)
-    assert any("[GEOGRAPHIC_INEFFICIENCY Day 3] Severe backtracking" in v for v in report.hard_violations)
+    assert not any("Day 1" in v for v in report.hard_violations)
+    assert any("Day 2" in v and "geographically dispersed" in v for v in report.hard_violations)
+    assert any("Day 3" in v and "Severe backtracking" in v for v in report.hard_violations)
     
     # Check target_days parsing
     assert report.target_days == [2, 3]
@@ -210,13 +227,11 @@ def test_existing_poi_grounding_intact():
     
     # If the location "Fake Place" was not in candidates, validator sets is_verified=False and adds UNVERIFIED_VENUE
     # Let's pass a dummy constraint to simulate POI grounding miss
-    constraints = {
-        "poi_context": ["- Real Place (museum)"],
-        "discovered_pois": {} # Empty map
-    }
+    constraints = get_constraints_for_acts(a, e)
     
     report = ItineraryValidator.validate(iti, constraints)
     
-    assert not report.is_valid
-    assert any("[UNVERIFIED_VENUE Day 1]" in v for v in report.hard_violations)
-    assert 1 in report.target_days
+    # Reported and left without a verified badge, but not a reason to regenerate the day
+    assert report.is_valid
+    assert any("[UNVERIFIED_VENUE Day 1]" in v for v in report.poi_soft)
+    assert not iti.days[0].morning.is_verified

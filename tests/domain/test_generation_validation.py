@@ -135,17 +135,16 @@ def test_unverified_venues_and_dining_sanitized_safely():
     assert day1.afternoon.lat is None
     assert day1.afternoon.lon is None
 
-    # 4. Dining sanitization
-    # Unverified "Café Yedi Gölü" is sanitized to generic café
-    assert "Café Yedi Gölü" not in day1.meals.breakfast
-    assert "Local café" in day1.meals.breakfast
+    # 4. Dining: unverified names are kept, but carry no venue or coordinates
+    assert "Café Yedi Gölü" in day1.meals.breakfast
+    assert day1.meals.breakfast_venue == ""
+    assert day1.meals.breakfast_lat is None
 
     # Verified "7 Mehmet" remains intact
     assert "7 Mehmet" in day1.meals.lunch
 
-    # Unverified "Karpat Restaurant" is sanitized to generic restaurant
-    assert "Karpat Restaurant" not in day1.meals.dinner
-    assert "Local restaurant" in day1.meals.dinner
+    assert "Karpat Restaurant" in day1.meals.dinner
+    assert day1.meals.dinner_venue == ""
 
 def test_empty_registry_sanitizes_safely():
     from backend.domain.services.poi_registry import POIRegistry
@@ -183,6 +182,10 @@ def test_empty_registry_sanitizes_safely():
     assert report.is_valid, f"Expected valid, got hard violations: {report.hard_violations}"
     assert day1.morning.location == ""
     assert day1.afternoon.location == ""
-    assert "Unknown Bakery" not in day1.meals.breakfast
-    assert "Invented Grill" not in day1.meals.lunch
-    assert "Fantasy Bistro" not in day1.meals.dinner
+    # Named restaurants are kept as text but never presented as verified
+    assert "Unknown Bakery" in day1.meals.breakfast
+    assert "Invented Grill" in day1.meals.lunch
+    assert "Fantasy Bistro" in day1.meals.dinner
+    for meal in ("breakfast", "lunch", "dinner"):
+        assert getattr(day1.meals, f"{meal}_venue") == ""
+        assert getattr(day1.meals, f"{meal}_lat") is None

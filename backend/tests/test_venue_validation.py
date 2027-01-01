@@ -2,6 +2,14 @@ import pytest
 from backend.domain.services.validator import ItineraryValidator, _normalize_venue_name
 from backend.domain.models.itinerary import Itinerary, Day, ActivityBlock, MealSuggestion
 from backend.domain.models.trip_request import TripRequest, BudgetLevel, Interest
+from backend.domain.services.poi_normalizer import NormalizedPOI
+from backend.domain.services.poi_registry import POIRegistry
+
+def registry(*names):
+    return POIRegistry([
+        NormalizedPOI(poi_id=n, name=n, category="cafe", sub_category="dining", latitude=35.0, longitude=135.7)
+        for n in names
+    ])
 
 @pytest.fixture
 def base_request():
@@ -44,44 +52,46 @@ def test_poi_matching_exact(empty_itinerary):
     
     constraints = {
         "expected_days": 1,
-        "poi_context": ["- Sandal Cafe (cafe), Akyaka", "- Some Park (park), Akyaka"]
+        "poi_registry": registry("Sandal Cafe", "Some Park")
     }
     report = ItineraryValidator.validate(empty_itinerary, constraints)
     
-    has_unverified = any("[UNVERIFIED_VENUE" in v for v in report.hard_violations)
-    assert not has_unverified
+    assert not any("'Sandal" in v or "'sandál" in v for v in report.poi_soft)
+    assert empty_itinerary.days[0].morning.location == "Sandal Cafe"
+    assert empty_itinerary.days[0].morning.is_verified
 
 def test_poi_matching_case_accent(empty_itinerary):
     empty_itinerary.days[0].morning.location = "sandál café"
     
     constraints = {
         "expected_days": 1,
-        "poi_context": ["- Sandal Cafe (cafe), Akyaka"]
+        "poi_registry": registry("Sandal Cafe")
     }
     report = ItineraryValidator.validate(empty_itinerary, constraints)
     
-    has_unverified = any("[UNVERIFIED_VENUE" in v for v in report.hard_violations)
-    assert not has_unverified
+    assert not any("'Sandal" in v or "'sandál" in v for v in report.poi_soft)
+    assert empty_itinerary.days[0].morning.location == "Sandal Cafe"
+    assert empty_itinerary.days[0].morning.is_verified
 
 def test_poi_not_matching_fails(empty_itinerary):
     empty_itinerary.days[0].morning.location = "Fake Restaurant"
     
     constraints = {
         "expected_days": 1,
-        "poi_context": ["- Sandal Cafe (cafe), Akyaka", "- Real Museum (museum)"]
+        "poi_registry": registry("Sandal Cafe", "Real Museum")
     }
     report = ItineraryValidator.validate(empty_itinerary, constraints)
     
-    has_unverified = any("[UNVERIFIED_VENUE" in v for v in report.hard_violations)
-    assert has_unverified
-    assert 1 in report.target_days
+    assert any("[UNVERIFIED_VENUE Day 1]" in v for v in report.poi_soft)
+    assert report.is_valid
+    assert not empty_itinerary.days[0].morning.is_verified
 
 def test_poi_empty_list_skips_validation(empty_itinerary):
     empty_itinerary.days[0].morning.location = "Fake Restaurant"
     
     constraints = {
         "expected_days": 1,
-        "poi_context": []  # Empty context means no POI data available
+        "poi_registry": registry()  # No POI data available
     }
     report = ItineraryValidator.validate(empty_itinerary, constraints)
     
@@ -93,7 +103,7 @@ def test_poi_general_activity_skips_validation(empty_itinerary):
     
     constraints = {
         "expected_days": 1,
-        "poi_context": ["- Sandal Cafe (cafe)"]
+        "poi_registry": registry("Sandal Cafe")
     }
     report = ItineraryValidator.validate(empty_itinerary, constraints)
     

@@ -39,6 +39,7 @@ class POINormalizer:
         "fast_food",
         "pub",
         "meyhane",
+        "tapas",
         "bistro",
         "eatery",
         "bbq",
