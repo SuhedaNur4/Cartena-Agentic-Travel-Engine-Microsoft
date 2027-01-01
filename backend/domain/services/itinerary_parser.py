@@ -473,8 +473,17 @@ _DAY_PATTERN = re.compile(
     r"(?:^|\n)\s*(?:#{1,4}\s*)?\*?\*?Day\s+(\d+)\*?\*?(?:[:\-\u2013.]|\s*\([^)]+\))?\s*([^\n]*\n.+?)(?=(?:\n\s*(?:#{1,4}\s*)?\*?\*?Day\s+\d+\b)|\Z)",
     re.DOTALL | re.IGNORECASE,
 )
+# An empty heading ("Local Transport:" with nothing after it) must not take the next
+# heading as its content; that used to drop the meal that followed.
+_NOT_EMPTY_SECTION = (
+    r"(?!\*{0,2}(?:\s*\([^)]+\)|\s*\d{1,2}[:.]\d{2})?[ \t:\-\u2013*]*\n[\s\-*#]*"
+    r"(?:City|Morning|Afternoon|Evening|Local Transport|Transport|Transit|Breakfast|Lunch|Dinner|Tips?)\b"
+    r"\*{0,2}(?:\s*\([^)]+\)|\s*\d{1,2}[:.]\d{2})?\s*[:\-\u2013])"
+)
 _SECTION_PATTERN = re.compile(
-    r"(?:^|\n)\s*(?:[-*]\s*)?(?:#{1,4}\s*)?\*?\*?(City|Morning|Afternoon|Evening|Local Transport|Transport|Transit|Breakfast|Lunch|Dinner|Tips?)\*?\*?(?:(?:\s*\([^)]+\))?|(?:\s*\d{1,2}[:.]\d{2})?)\s*[:\-\u2013]?\s*(.+?)(?=(?:\n\s*(?:[-*]\s*)?(?:#{1,4}\s*)?\*?\*?(?:City|Morning|Afternoon|Evening|Local Transport|Transport|Transit|Breakfast|Lunch|Dinner|Tips?)\*?\*?(?:(?:\s*\([^)]+\))?|(?:\s*\d{1,2}[:.]\d{2})?)\s*[:\-\u2013]?)|\Z)",
+    r"(?:^|\n)\s*(?:[-*]\s*)?(?:#{1,4}\s*)?\*?\*?(City|Morning|Afternoon|Evening|Local Transport|Transport|Transit|Breakfast|Lunch|Dinner|Tips?)"
+    + _NOT_EMPTY_SECTION
+    + r"\*?\*?(?:(?:\s*\([^)]+\))?|(?:\s*\d{1,2}[:.]\d{2})?)\s*[:\-\u2013]?\s*(.+?)(?=(?:\n\s*(?:[-*]\s*)?(?:#{1,4}\s*)?\*?\*?(?:City|Morning|Afternoon|Evening|Local Transport|Transport|Transit|Breakfast|Lunch|Dinner|Tips?)\*?\*?(?:(?:\s*\([^)]+\))?|(?:\s*\d{1,2}[:.]\d{2})?)\s*[:\-\u2013]?)|\Z)",
     re.DOTALL | re.IGNORECASE,
 )
 
