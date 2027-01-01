@@ -63,7 +63,7 @@ async def test_timeout_fallback(resolver, monkeypatch):
     
     monkeypatch.setattr(resolver._client, "get", mock_get)
     
-    place = await resolver.resolve("Paris")
+    place = await resolver.resolve("Osmaniye")
     assert place.is_verified is False
     assert place.country == "Unknown"
-    assert place.name == "Paris"
+    assert place.name == "Osmaniye"
