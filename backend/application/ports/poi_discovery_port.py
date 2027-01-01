@@ -1,4 +1,5 @@
 import abc
+from backend.core.exceptions import MapUnavailableError
 from backend.domain.models.place import CanonicalPlace
 from backend.domain.models.poi import DiscoveredPOI, POISearchQuery
 
@@ -16,16 +17,23 @@ class IPOIDiscovery(abc.ABC):
             query: The POISearchQuery containing location, categories, intents, etc.
             
         Returns:
-            A list of real venues found. Should return an empty list if none found or lookup fails.
+            A list of real venues found, empty if there are none.
+
+        Raises:
+            MapUnavailableError: when the source could not be asked, so nothing is known.
         """
         pass
 
     async def discover_venues(self, place: CanonicalPlace, categories: list[str]) -> list[DiscoveredPOI]:
         """
-        Legacy wrapper for backward compatibility. Discovers venues around a place.
+        Legacy wrapper for backward compatibility. Discovers venues around a place and returns
+        an empty list when the source could not be asked.
         """
         query = POISearchQuery(
             location=place,
             categories=categories,
         )
-        return await self.search(query)
+        try:
+            return await self.search(query)
+        except MapUnavailableError:
+            return []
