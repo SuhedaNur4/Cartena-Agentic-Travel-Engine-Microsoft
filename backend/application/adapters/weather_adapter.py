@@ -21,6 +21,8 @@ class WeatherDayContext:
     precipitation_mm: float
     weather_code: int
     is_forecast: bool
+    observed_on: date | None = None  # the past day the values were measured on
+    wind_speed_max: float | None = None  # km/h
 
     @property
     def weather_description(self) -> str:
@@ -84,6 +86,10 @@ class WeatherDayContext:
 
 
 from backend.application.ports.online_adapter_port import IOnlineAdapter
+
+
+def _first_number(values: list | None) -> float | None:
+    return float(values[0]) if values and values[0] is not None else None
 
 
 class WeatherAdapter(IOnlineAdapter):
@@ -176,7 +182,7 @@ class WeatherAdapter(IOnlineAdapter):
     async def _fetch_forecast(
         self, lat: float, lon: float, target_date: date, day_offset: int
     ) -> WeatherDayContext | None:
-        url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,weather_code&timezone=auto&start_date={target_date}&end_date={target_date}"
+        url = f"https://api.open-meteo.com/v1/forecast?latitude={lat}&longitude={lon}&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,weather_code,wind_speed_10m_max&timezone=auto&start_date={target_date}&end_date={target_date}"
         res = await self._client.get(url)
         res.raise_for_status()
         data = res.json()
@@ -200,6 +206,7 @@ class WeatherAdapter(IOnlineAdapter):
             precipitation_mm=float(p_sum_list[0]) if p_sum_list and p_sum_list[0] is not None else 0.0,
             weather_code=int(w_codes[0]) if w_codes and w_codes[0] is not None else 0,
             is_forecast=True,
+            wind_speed_max=_first_number(daily.get("wind_speed_10m_max")),
         )
 
     async def _fetch_historical(
@@ -218,7 +225,7 @@ class WeatherAdapter(IOnlineAdapter):
         if historical_date >= today:
             historical_date = historical_date.replace(year=historical_date.year - 1)
 
-        url = f"https://archive-api.open-meteo.com/v1/archive?latitude={lat}&longitude={lon}&start_date={historical_date}&end_date={historical_date}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code&timezone=auto"
+        url = f"https://archive-api.open-meteo.com/v1/archive?latitude={lat}&longitude={lon}&start_date={historical_date}&end_date={historical_date}&daily=temperature_2m_max,temperature_2m_min,precipitation_sum,weather_code,wind_speed_10m_max&timezone=auto"
         res = await self._client.get(url)
         res.raise_for_status()
         data = res.json()
@@ -241,4 +248,6 @@ class WeatherAdapter(IOnlineAdapter):
             precipitation_mm=float(p_sum_list[0]) if p_sum_list and p_sum_list[0] is not None else 0.0,
             weather_code=int(w_codes[0]) if w_codes and w_codes[0] is not None else 0,
             is_forecast=False,
+            observed_on=historical_date,
+            wind_speed_max=_first_number(daily.get("wind_speed_10m_max")),
         )

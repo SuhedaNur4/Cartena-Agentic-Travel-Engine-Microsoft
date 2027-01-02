@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import logging
 from datetime import date, datetime, timedelta, timezone
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel
@@ -115,9 +115,13 @@ class DayWeatherDTO(BaseModel):
     temp_max: float
     condition: str
     desc: str
-    precip: float
-    wind: float
+    precip: float | None  # chance of rain in %, only a forecast has one
+    precip_mm: float | None  # amount of rain; None when there is no data for this date
+    wind: float | None  # km/h, strongest of the day; None when it is not known
     recommendation: str
+    # "estimate": no data for this date, the values are only a placeholder
+    source: Literal["forecast", "past_year", "estimate"] = "estimate"
+    observed_on: str | None = None
 
 
 class WeatherResponseDTO(BaseModel):
@@ -150,7 +154,7 @@ def _map_wmo_to_condition(code: int) -> str:
     summary="Get live or forecast weather for a city or coordinates",
 )
 async def get_weather(
-    city: str | None = Query(default=None, description="City name to geocode and fetch weather for"),
+    city: str | None = Query(default=None, max_length=1000, description="City name to geocode and fetch weather for"),
     lat: float | None = Query(default=None, description="Latitude"),
     lon: float | None = Query(default=None, description="Longitude"),
     start_date: str | None = Query(default=None, description="Start date in YYYY-MM-DD format (default: today)"),
@@ -173,13 +177,15 @@ async def get_weather(
             )
 
         clean_city = city.strip()
-        # Candidate queries to resolve in order: full string, first segment if comma-separated
+        # Candidate queries to resolve in order: full string, stripped commas, stripped parens
         candidates = [clean_city]
+        if "(" in clean_city:
+            candidates.append(clean_city.split("(")[0].strip())
         if "," in clean_city:
             candidates.append(clean_city.split(",")[0].strip())
 
         for cand in candidates:
-            cand_norm = cand.lower()
+            cand_norm = cand.lower().strip()
             if cand_norm in KNOWN_CITY_COORDS:
                 resolved_lat, resolved_lon = KNOWN_CITY_COORDS[cand_norm]
                 resolved_city = cand.title()
@@ -196,10 +202,8 @@ async def get_weather(
                 logger.debug("Place resolver attempt failed for '%s': %s", cand, e)
 
         if resolved_lat is None or resolved_lon is None:
-            raise HTTPException(
-                status_code=404,
-                detail=f"Could not resolve geographic coordinates for destination '{clean_city}'.",
-            )
+            # Never the weather of some other place
+            raise HTTPException(status_code=404, detail="No weather: this place could not be found.")
 
     # Parse start_date
     today = datetime.now(timezone.utc).date()
@@ -233,11 +237,7 @@ async def get_weather(
             if ctx:
                 avg_temp = round((ctx.temperature_min + ctx.temperature_max) / 2.0, 1)
                 condition = _map_wmo_to_condition(ctx.weather_code)
-                precip_val = (
-                    float(ctx.precipitation_probability)
-                    if ctx.precipitation_probability is not None
-                    else min(100.0, ctx.precipitation_mm * 15.0)
-                )
+                source = "past_year" if ctx.observed_on else "forecast" if ctx.date == current_date else "estimate"
                 day_results.append(
                     DayWeatherDTO(
                         day_offset=day_idx,
@@ -247,9 +247,12 @@ async def get_weather(
                         temp_max=ctx.temperature_max,
                         condition=condition,
                         desc=ctx.weather_description,
-                        precip=round(precip_val, 1),
-                        wind=12.0,
+                        precip=ctx.precipitation_probability if source == "forecast" else None,
+                        precip_mm=round(ctx.precipitation_mm, 1) if source != "estimate" else None,
+                        wind=ctx.wind_speed_max,
                         recommendation=ctx.recommendation,
+                        source=source,
+                        observed_on=ctx.observed_on.isoformat() if ctx.observed_on else None,
                     )
                 )
         except Exception as e:
@@ -266,8 +269,9 @@ async def get_weather(
                 temp_max=25.0,
                 condition="sunny",
                 desc="Sunny & Clear",
-                precip=0.0,
-                wind=10.0,
+                precip=None,
+                precip_mm=None,
+                wind=None,
                 recommendation="Ideal weather for outdoor sightseeing.",
             )
         )
