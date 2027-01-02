@@ -4,13 +4,13 @@ from __future__ import annotations
 
 from datetime import datetime
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from backend.domain.models.trip_request import BudgetLevel, Interest
 from backend.api.schemas.requests import TravelLegDTO
 
 
-class ActivityBlockDTO(BaseModel):
+class ActivityStopDTO(BaseModel):
     description: str
     location: str = ""
     why_recommended: str = ""
@@ -21,6 +21,25 @@ class ActivityBlockDTO(BaseModel):
     is_verified: bool = False
     lat: float | None = None
     lon: float | None = None
+
+
+class ActivityBlockDTO(ActivityStopDTO):
+    """A time slot: its first place, and the places visited after it."""
+
+    more_stops: list[ActivityStopDTO] = Field(default=[], max_length=10)
+
+
+class RouteStopDTO(BaseModel):
+    """A place or restaurant of the day in the order of the visits, with the way to it."""
+
+    part: str  # breakfast | morning | lunch | afternoon | evening | dinner
+    name: str
+    lat: float | None = None
+    lon: float | None = None
+    # From the previous stop; None when one of the two locations is unknown
+    km: float | None = None
+    minutes: int | None = None
+    mode: str | None = None  # walk | transit
 
 
 class MealSuggestionDTO(BaseModel):
@@ -49,6 +68,7 @@ class DayDTO(BaseModel):
     tips: list[str]
     city: str = ""
     local_transport: str = ""
+    route: list[RouteStopDTO] = []  # computed when a plan is read, ignored when one is saved
 
 
 class ItineraryResponseDTO(BaseModel):

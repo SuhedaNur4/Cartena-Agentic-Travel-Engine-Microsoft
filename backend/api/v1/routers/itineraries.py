@@ -2,9 +2,12 @@
 
 from __future__ import annotations
 
+import dataclasses
 import json
 import logging
 import re
+from datetime import date
+from functools import lru_cache
 from typing import Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
@@ -29,10 +32,12 @@ from backend.api.schemas.requests import (
 )
 from backend.api.schemas.responses import (
     ActivityBlockDTO,
+    ActivityStopDTO,
     DayDTO,
     ItineraryResponseDTO,
     ItinerarySummaryDTO,
     MealSuggestionDTO,
+    RouteStopDTO,
 )
 from backend.application.use_cases.export_itinerary import ExportItineraryUseCase
 from backend.application.use_cases.get_itinerary import GetItineraryUseCase
@@ -49,6 +54,10 @@ from backend.domain.models.itinerary import (
     Itinerary,
     MealSuggestion,
 )
+from backend.domain.services.day_planner import FREE_TIME
+from backend.domain.services.evening_rules import suits_evening
+from backend.domain.services.travel import street_km, travel_minutes, travel_mode
+from backend.domain.services.venue_grounding import venues_in_use
 from fastapi.responses import StreamingResponse
 
 logger = logging.getLogger(__name__)
@@ -56,45 +65,52 @@ router = APIRouter()
 
 
 from pathlib import Path
+from backend.domain.services.city import city_key
+from backend.domain.services.closures import is_open
 from backend.domain.services.poi_registry import POIRegistry
 from backend.domain.services.poi_normalizer import NormalizedPOI
 
 _CANONICAL_PATH = Path(__file__).resolve().parents[3] / "data" / "canonical_pois.json"
-_CANONICAL_REGISTRIES: dict[str, POIRegistry] = {}
+_CANONICAL_REGISTRIES: dict[tuple[str, tuple[str, ...]], POIRegistry] = {}
 
 
-def _get_canonical_registry(city_name: str) -> POIRegistry | None:
+@lru_cache(maxsize=1)
+def _load_catalogue() -> dict[str, list[dict]]:
+    return json.loads(_CANONICAL_PATH.read_text(encoding="utf-8"))
+
+
+def _get_canonical_registry(city_name: str, on: date | None = None) -> POIRegistry | None:
+    """Catalogue venues of a city, without those still closed on the given date (default: today)."""
     if not city_name:
         return None
-    norm_city = city_name.lower().split(",")[0].strip()
-    if norm_city in _CANONICAL_REGISTRIES:
-        return _CANONICAL_REGISTRIES[norm_city]
-    if _CANONICAL_PATH.exists():
-        try:
-            with open(_CANONICAL_PATH, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            pois_list = []
-            if norm_city in data:
-                pois_list = [NormalizedPOI(poi_id=str(i), **p) for i, p in enumerate(data[norm_city])]
-            reg = POIRegistry(pois_list)
-            _CANONICAL_REGISTRIES[norm_city] = reg
-            return reg
-        except Exception:
-            pass
-    return None
+    norm_city = city_key(city_name)
+    try:
+        entries = _load_catalogue().get(norm_city, [])
+        closed = tuple(p["name"] for p in entries if not is_open(p, on))
+        key = (norm_city, closed)
+        if key not in _CANONICAL_REGISTRIES:
+            _CANONICAL_REGISTRIES[key] = POIRegistry([
+                NormalizedPOI(poi_id=str(i), **{k: v for k, v in p.items() if k != "opens_on"})
+                for i, p in enumerate(entries) if p["name"] not in closed
+            ])
+        return _CANONICAL_REGISTRIES[key]
+    except Exception:
+        logger.exception("Venue catalogue could not be read for %s", norm_city)
+        return None
 
 
 def _extract_name_from_slot(loc: str, desc: str) -> str:
     raw = loc.strip() if loc and len(loc.strip()) >= 3 else ""
     if not raw and desc:
         d_clean = re.sub(r'^\s*(?:[0-2]?[0-9]:[0-5][0-9]\s*[\-\–\—]\s*[0-2]?[0-9]:[0-5][0-9])\s*[\:\-\–\—\s]*', '', desc)
-        parts = re.split(r'[\—\–\-\(\~]', d_clean)
-        raw = parts[0].strip() if parts else ""
-    
+        # A bare hyphen is part of the name ("Senso-ji"), not a separator
+        raw = re.split(r'\s*[—–(~]|\s+-\s+', d_clean, maxsplit=1)[0].strip()
+
     if not raw:
         return ""
 
-    name = re.sub(r'[\*\_\"\'\`]', '', raw).strip()
+    # Keep apostrophes inside names ("Musée d'Orsay")
+    name = re.sub(r"[*_\"`]|(?<!\w)'|'(?!\w)", '', raw).strip()
     name = re.sub(r'^(?:Visit|Explore|Discover|Tour|Walk through|Stroll along|Head to|Spend morning at|Spend afternoon at|Spend evening at|Check out|See|Stop by|Have breakfast at|Have lunch at|Have dinner at|Dine at|Eat at|Breakfast at|Lunch at|Dinner at)\s+', '', name, flags=re.IGNORECASE).strip()
     name = re.sub(r'^(?:the|le|la|les|l\'|der|die|das)\s+', '', name, flags=re.IGNORECASE).strip()
 
@@ -115,8 +131,11 @@ def _block_to_dto(
     block: ActivityBlock,
     city_name: str = "",
     used_pois: set[str] | None = None,
+    is_evening: bool = False,
+    fill_blank: bool = True,
+    on: date | None = None,
 ) -> ActivityBlockDTO:
-    """Domain ActivityBlock -> DTO with strict category-compatible, trip-unique POI resolver."""
+    """Domain ActivityBlock -> DTO with coordinates attached for known venues."""
     from backend.domain.services.grounded_alternative_selector import (
         GroundedAlternativeSelector,
         is_generic_activity,
@@ -131,39 +150,33 @@ def _block_to_dto(
     if used_pois is None:
         used_pois = set()
 
-    if city_name:
-        reg = _get_canonical_registry(city_name)
-        if reg:
-            query = _extract_name_from_slot(location, block.description)
-            matched = None
-            if query and not is_generic_activity(query):
+    reg = _get_canonical_registry(city_name, on)
+    if reg and not is_verified and FREE_TIME not in desc:
+        query = _extract_name_from_slot(location, desc)
+        matched = None
+        if query:
+            # Same place only: a named venue is never swapped for another one.
+            if not is_generic_activity(query):
                 matched = reg.lookup_by_name(query)
-                # If matched is already used in trip, look for another compatible alternative
-                if matched and matched.name.lower() in used_pois:
-                    matched = None
+        elif fill_blank:
+            matched = GroundedAlternativeSelector.select_alternative(
+                requested_name="landmark",
+                target_sub_category="activity",
+                available_pois=[
+                    p for p in reg.pois
+                    if not is_evening or suits_evening(p.name, p.category)
+                ],
+                used_pois=used_pois,
+            )
 
-            if not matched:
-                # Select a category-compatible verified alternative from the same destination
-                matched = GroundedAlternativeSelector.select_alternative(
-                    requested_name=query or location,
-                    slot_description=block.description,
-                    target_sub_category="activity",
-                    available_pois=reg.pois,
-                    used_pois=used_pois,
-                )
+        if matched:
+            lat = matched.latitude
+            lon = matched.longitude
+            is_verified = True
+            location = matched.name
 
-            if matched and matched.name.lower() not in used_pois:
-                lat = matched.latitude
-                lon = matched.longitude
-                is_verified = True
-                location = matched.name
-                used_pois.add(matched.name.lower())
-
-                # Synchronize description with verified POI name
-                if query and query.lower() != matched.name.lower() and query in desc:
-                    desc = desc.replace(query, matched.name)
-                elif block.location and block.location != matched.name and block.location in desc:
-                    desc = desc.replace(block.location, matched.name)
+    if location:
+        used_pois.add(location.lower())
 
     filtered_transport = _filter_transport_suggestion(block.transport_suggestion, city_name)
     sanitized_desc = _sanitize_description(desc)
@@ -179,59 +192,187 @@ def _block_to_dto(
         is_verified=is_verified,
         lat=lat,
         lon=lon,
+        more_stops=[
+            _block_to_dto(stop, city_name, used_pois, is_evening, fill_blank=False, on=on).model_dump()
+            for stop in block.more_stops
+        ],
+    )
+
+
+def _day_route(day: DayDTO) -> list[RouteStopDTO]:
+    """Every place and restaurant of a day in the order of the visits, with the way between them."""
+    parts = ("breakfast", "morning", "lunch", "afternoon", "evening", "dinner")
+    route: list[RouteStopDTO] = []
+    for part in parts:
+        if part in ("breakfast", "lunch", "dinner"):
+            name = getattr(day.meals, f"{part}_venue")
+            # A restaurant that is not verified is on no map
+            stops = [(name, getattr(day.meals, f"{part}_lat"), getattr(day.meals, f"{part}_lon"))]
+            stops = [s for s in stops if s[0] and s[1] is not None]
+        else:
+            slot = getattr(day, part)
+            stops = [
+                (s.location.strip() or _extract_name_from_slot("", s.description), s.lat, s.lon)
+                for s in (slot, *slot.more_stops)
+            ]
+            # Free time is not a place to look for on the map
+            stops = [s for s in stops if s[0] and not s[0].startswith(FREE_TIME)]
+        for name, lat, lon in stops:
+            stop = RouteStopDTO(part=part, name=name, lat=lat, lon=lon)
+            before = route[-1] if route else None
+            if before and None not in (before.lat, before.lon, lat, lon):
+                km = street_km(before.lat, before.lon, lat, lon)
+                stop.km, stop.minutes, stop.mode = round(km, 1), travel_minutes(km), travel_mode(km)
+            route.append(stop)
+    return route
+
+
+def _resolve_meal_venue(
+    meals: MealSuggestion,
+    meal: str,
+    city_name: str,
+    used_dining: set[str],
+    fill_blank: bool = True,
+    on: date | None = None,
+) -> tuple[str, float | None, float | None]:
+    """
+    Returns (venue, lat, lon) for a meal. A named restaurant is only matched to
+    itself; an empty venue tells the client that the name is unverified. Only a
+    meal with no text at all is filled from the curated catalog.
+    """
+    from backend.domain.services.grounded_alternative_selector import (
+        GroundedAlternativeSelector,
+        is_generic_dining,
+    )
+
+    text = getattr(meals, meal) or ""
+    venue = getattr(meals, f"{meal}_venue", "") or ""
+    lat = getattr(meals, f"{meal}_lat", None)
+    lon = getattr(meals, f"{meal}_lon", None)
+
+    reg = _get_canonical_registry(city_name, on)
+    if reg and lat is None:
+        matched = None
+        query = _extract_name_from_slot(venue, text)
+        if query:
+            if not is_generic_dining(query):
+                matched = reg.lookup_by_name(query)
+        elif fill_blank and not text.strip():
+            matched = GroundedAlternativeSelector.select_alternative(
+                requested_name="cafe" if meal == "breakfast" else "restaurant",
+                target_sub_category="dining",
+                available_pois=reg.pois,
+                used_pois=used_dining,
+            )
+        if matched and matched.sub_category == "dining":
+            venue, lat, lon = matched.name, matched.latitude, matched.longitude
+
+    if venue:
+        used_dining.add(venue.lower())
+    return venue, lat, lon
+
+
+_NUMBER = r"\d+(?:[.,]\d+)*"
+_AMOUNT = (
+    rf"~?\s*(?:[¥$€£₺]\s*~?\s*{_NUMBER}|{_NUMBER}\s*(?:[¥$€£₺]|(?:JPY|USD|EUR|GBP|AUD|TRY|KRW)\b))"
+    r"(?:-cents?\b)?"
+)
+# "$10-15" is a range, but in "$17 - 2h" and "$20 - 3 temples" the second number is no price
+_RANGE_END = (
+    rf"{_NUMBER}(?![.,]?\d)(?![^\W\d_])(?!\s*(?:hrs?|hours?|mins?|minutes?|days?|nights?)\b)"
+)
+_RANGE = (
+    rf"(?:\s*[-–]\s*{_AMOUNT}|[-–]{_RANGE_END}"
+    rf"|\s*[-–]\s*{_RANGE_END}(?!\s+(?!(?:per|for|each|and|or)\b)[^\W\d_]))"
+)
+# An amount or range together with its unit, so that no "/person" is left behind
+_PRICE = (
+    rf"{_AMOUNT}{_RANGE}?"
+    r"(?:\s*(?:/|per\b)\s*(?:person|pax|adult|night|day|ticket)\b)?"
+)
+_PRICE_LABEL = r"\b(?:(?:entrance|entry|admission)(?:\s+fees?)?|costs?|fares?|tickets?|prices?)\s*(?:is\b|are\b|of\b|:)?"
+_PRICE_CLAIM = re.compile(rf"(?:{_PRICE_LABEL})?\s*{_PRICE}", re.IGNORECASE)
+
+
+def _tidy_prices(text: str) -> str:
+    """Writes prices one way: "$~10" and "~~$10" become "~$10"."""
+    text = re.sub(r"([$€£¥₺₹])\s*~+\s*(?=\d)", r"~\1", text or "")
+    return re.sub(r"~(?:\s*~)+", "~", text)
+
+
+_PRICED = re.compile(_PRICE, re.IGNORECASE)
+_IN_BRACKETS = re.compile(r"\([^()]*\)")
+# What a sentence looks like once the figure is gone: "which costs around", "a fee of about."
+_LEFT_HANGING = re.compile(
+    r"\b(?:around|about|approximately|approx|costs?|costing|is|are|of|for|total|from)\s*"
+    r"(?:[.,;!?]|$|(?:per|including|for|if|with|plus)\b)",
+    re.IGNORECASE,
+)
+
+
+def _drop_priced_clauses(description: str) -> str:
+    """
+    Cuts a sentence before the clause that cannot stand without its price: "a palace; the
+    entrance fee is around $20" ends after "a palace". Other prices are removed on their own.
+    """
+    def shorten(sentence: str) -> str:
+        if not _PRICED.search(_IN_BRACKETS.sub("", sentence)):
+            return sentence
+        if not _LEFT_HANGING.search(_IN_BRACKETS.sub("", _PRICE_CLAIM.sub("", sentence))):
+            return sentence
+        kept = ""
+        for clause in re.findall(r"[^,;]*(?:\([^()]*\)[^,;]*)*[,;]?", sentence):
+            price = _PRICED.search(_IN_BRACKETS.sub(lambda m: " " * len(m.group()), clause))
+            if price:
+                # "Dinner by the river (~$20 for" was cut off: what precedes the bracket is whole
+                before = clause[:price.start()]
+                kept += before[:before.rfind("(")] if before.count("(") > before.count(")") else ""
+                break
+            kept += clause
+        if kept.count("(") > kept.count(")"):
+            kept = kept[:kept.rfind("(")]
+        kept = kept.strip(" ,;")
+        return f"{kept}." if kept and kept[-1] not in ".!?" else kept
+
+    return "\n".join(
+        " ".join(filter(None, map(shorten, re.split(r"(?<=[.!?])\s+", line))))
+        for line in description.split("\n")
     )
 
 
 def _sanitize_description(description: str) -> str:
     """
-    Final quality gate: strips hallucinated specific prices (¥2000, $15, 240 JPY, etc.),
-    unverifiable entry fee claims, and generic padding phrases from activity descriptions.
-    Does NOT strip the venue name or general contextual text.
+    Final quality gate: strips prices the model made up (¥2000, ~$15/person, 240 JPY,
+    "entry fee: €20") from activity descriptions and keeps the rest of the text.
     """
     if not description:
         return ""
 
-    text = description
-
-    # Strip inline price patterns: ¥2000, $15, ~€20/person, approx 1420 JPY, ~$20/person
-    text = re.sub(
-        r'(?:~?\s*)?(?:[¥\$€£₺]\s*[\d,]+(?:[,\.][\d]+)?|[\d,]+(?:[,\.][\d]+)?\s*(?:JPY|USD|EUR|GBP|AUD|TRY|KRW))',
-        '',
-        text,
-        flags=re.IGNORECASE
-    )
-
-    # Strip "entrance fee: X", "admission: X", "entry fee: X"
-    text = re.sub(
-        r'(?:entrance|entry|admission)\s*(?:fee)?\s*(?:is|:)?\s*(?:[¥\$€£₺][\d,]*|[\d,]+\s*(?:JPY|USD|EUR|GBP|AUD|TRY|KRW))?',
-        '',
-        text,
-        flags=re.IGNORECASE
-    )
-
-    # Strip hallucinated specific transit fare claims embedded in descriptions
-    text = re.sub(
-        r'(?:costs?|fare[s]?|ticket[s]?|price[s]?)\s*(?:is|are|of|:)?\s*(?:[¥\$€£₺][\d,]+|[\d,]+\s*(?:JPY|USD|EUR|GBP|AUD|TRY|KRW))',
-        '',
-        text,
-        flags=re.IGNORECASE
-    )
-
-    # Strip parenthetical price fragments like "(¥500)", "($20 per person)"
-    text = re.sub(
-        r'\(\s*(?:~?\s*)?[¥\$€£₺][\d,]+(?:[,\.][\d]+)?(?:\s*/\s*person)?\s*\)',
-        '',
-        text,
-        flags=re.IGNORECASE
-    )
+    text = _PRICE_CLAIM.sub("", _drop_priced_clauses(description))
+    # Brackets that only held a price, and the commas next to it
+    text = re.sub(r"\(\s*[,;]?\s+|\(\s*[,;]", "(", text)
+    text = re.sub(r"\(\s*[-–](?:\s+|(?=\d+\s?(?:h|min)))", "(", text)
+    text = re.sub(r"\s*[,;]\s*\)", ")", text)
+    text = re.sub(r"\s*\(\s*\)", "", text)
 
     # Clean up double spaces and stray punctuation left by the removals
     text = re.sub(r'\s{2,}', ' ', text)
     text = re.sub(r'(?<=[a-zA-Z])\s*[,\.;:]\s*(?=[,\.;:])', '', text)
-    text = re.sub(r'^[\s,\.;:\-\—]+', '', text)
-    text = text.strip()
+    text = re.sub(r'^[\s,\.;:\-\–\—]+', '', text)
+    text = text.rstrip(" \n,;")
 
     return text
+
+
+def _tidy_meal_text(text: str) -> str:
+    """Tidies the prices of a meal and drops brackets that were never opened."""
+    kept, open_brackets = [], 0
+    for char in _tidy_prices(text):
+        if char == ")" and not open_brackets:
+            continue  # it was never opened
+        open_brackets += (char == "(") - (char == ")")
+        kept.append(char)
+    return "".join(kept)
 
 
 def _filter_transport_suggestion(suggestion: str, city_name: str) -> str:
@@ -327,7 +468,7 @@ def _filter_transport_suggestion(suggestion: str, city_name: str) -> str:
     return cleaned
 
 
-def _dto_to_block(dto: ActivityBlockDTO) -> ActivityBlock:
+def _dto_to_block(dto: ActivityStopDTO) -> ActivityBlock:
     """DTO -> Domain ActivityBlock."""
     return ActivityBlock(
         description=dto.description,
@@ -340,6 +481,7 @@ def _dto_to_block(dto: ActivityBlockDTO) -> ActivityBlock:
         is_verified=dto.is_verified,
         lat=dto.lat,
         lon=dto.lon,
+        more_stops=[_dto_to_block(stop) for stop in getattr(dto, "more_stops", ())],
     )
 
 
@@ -368,6 +510,7 @@ def _dto_to_day(dto: DayDTO) -> Day:
         budget_estimate=dto.budget_estimate,
         tips=dto.tips,
         city=dto.city,
+        local_transport=dto.local_transport,
     )
 
 
@@ -397,6 +540,24 @@ def _get_city_transport_summary(city_name: str) -> str:
     return ""
 
 
+def _places_in_plan(itinerary: Itinerary) -> set[str]:
+    """Lower-case catalogue names of the places that any slot of the plan already names."""
+    slots = [
+        ((day.city or itinerary.destination, itinerary.trip_request.date_of_day(day.day_number)), slot)
+        for day in itinerary.days for slot in day.stops
+    ]
+    names = [_extract_name_from_slot(slot.location, slot.description) for _, slot in slots]
+    if all(names):
+        return set()  # No blank slot, so nothing will be filled in
+
+    text = "\n".join(f"{slot.location}\n{slot.description}" for _, slot in slots).lower()
+    places: set[str] = set()
+    for city, on in {city_and_date for city_and_date, _ in slots}:
+        pois = getattr(_get_canonical_registry(city, on), "pois", ())
+        places |= venues_in_use(pois, names) | {p.name.lower() for p in pois if p.name.lower() in text}
+    return places
+
+
 def _to_dto(itinerary: Itinerary) -> ItineraryResponseDTO:
     travel_legs_dto = []
     if itinerary.trip_request.trip_context:
@@ -417,94 +578,18 @@ def _to_dto(itinerary: Itinerary) -> ItineraryResponseDTO:
 
     days_dto = []
     used_dining_across_days: set[str] = set()
-    used_activities_across_days: set[str] = set()
+    used_activities_across_days = _places_in_plan(itinerary)
 
     for d in itinerary.days:
         day_city = getattr(d, "city", "") or itinerary.destination
+        fill_blank = not d.venues_fixed
+        on = itinerary.trip_request.date_of_day(d.day_number)
         
-        # Resolve meal coordinates on-the-fly if not already attached
-        b_lat = getattr(d.meals, "breakfast_lat", None)
-        b_lon = getattr(d.meals, "breakfast_lon", None)
-        b_ven = getattr(d.meals, "breakfast_venue", "") or ""
-        
-        l_lat = getattr(d.meals, "lunch_lat", None)
-        l_lon = getattr(d.meals, "lunch_lon", None)
-        l_ven = getattr(d.meals, "lunch_venue", "") or ""
-        
-        d_lat = getattr(d.meals, "dinner_lat", None)
-        d_lon = getattr(d.meals, "dinner_lon", None)
-        d_ven = getattr(d.meals, "dinner_venue", "") or ""
-
-        if day_city:
-            reg = _get_canonical_registry(day_city)
-            if reg:
-                from backend.domain.services.grounded_alternative_selector import (
-                    GroundedAlternativeSelector,
-                    is_generic_dining,
-                )
-
-                # Breakfast
-                query_b = _extract_name_from_slot(b_ven, d.meals.breakfast)
-                mb = None
-                if query_b and not is_generic_dining(query_b):
-                    mb = reg.lookup_by_name(query_b)
-                    if mb and mb.name.lower() in used_dining_across_days:
-                        mb = None
-                if not mb:
-                    mb = GroundedAlternativeSelector.select_alternative(
-                        requested_name=query_b or "breakfast cafe",
-                        slot_description=d.meals.breakfast,
-                        target_sub_category="dining",
-                        available_pois=reg.pois,
-                        used_pois=used_dining_across_days,
-                    )
-                if mb and mb.name.lower() not in used_dining_across_days:
-                    b_ven = mb.name
-                    b_lat = mb.latitude
-                    b_lon = mb.longitude
-                    used_dining_across_days.add(mb.name.lower())
-
-                # Lunch
-                query_l = _extract_name_from_slot(l_ven, d.meals.lunch)
-                ml = None
-                if query_l and not is_generic_dining(query_l):
-                    ml = reg.lookup_by_name(query_l)
-                    if ml and ml.name.lower() in used_dining_across_days:
-                        ml = None
-                if not ml:
-                    ml = GroundedAlternativeSelector.select_alternative(
-                        requested_name=query_l or "lunch restaurant",
-                        slot_description=d.meals.lunch,
-                        target_sub_category="dining",
-                        available_pois=reg.pois,
-                        used_pois=used_dining_across_days,
-                    )
-                if ml and ml.name.lower() not in used_dining_across_days:
-                    l_ven = ml.name
-                    l_lat = ml.latitude
-                    l_lon = ml.longitude
-                    used_dining_across_days.add(ml.name.lower())
-
-                # Dinner
-                query_d = _extract_name_from_slot(d_ven, d.meals.dinner)
-                md = None
-                if query_d and not is_generic_dining(query_d):
-                    md = reg.lookup_by_name(query_d)
-                    if md and md.name.lower() in used_dining_across_days:
-                        md = None
-                if not md:
-                    md = GroundedAlternativeSelector.select_alternative(
-                        requested_name=query_d or "dinner restaurant",
-                        slot_description=d.meals.dinner,
-                        target_sub_category="dining",
-                        available_pois=reg.pois,
-                        used_pois=used_dining_across_days,
-                    )
-                if md and md.name.lower() not in used_dining_across_days:
-                    d_ven = md.name
-                    d_lat = md.latitude
-                    d_lon = md.longitude
-                    used_dining_across_days.add(md.name.lower())
+        # Attach coordinates of known restaurants to meals saved without a venue
+        meal_venues = {
+            m: _resolve_meal_venue(d.meals, m, day_city, used_dining_across_days, fill_blank, on)
+            for m in ("breakfast", "lunch", "dinner")
+        }
 
         loc_trans = getattr(d, "local_transport", "") or _get_city_transport_summary(day_city)
 
@@ -512,29 +597,32 @@ def _to_dto(itinerary: Itinerary) -> ItineraryResponseDTO:
             DayDTO(
                 day_number=d.day_number,
                 title=d.title,
-                morning=_block_to_dto(d.morning, day_city, used_activities_across_days),
-                afternoon=_block_to_dto(d.afternoon, day_city, used_activities_across_days),
-                evening=_block_to_dto(d.evening, day_city, used_activities_across_days),
+                morning=_block_to_dto(d.morning, day_city, used_activities_across_days, fill_blank=fill_blank, on=on),
+                afternoon=_block_to_dto(d.afternoon, day_city, used_activities_across_days, fill_blank=fill_blank, on=on),
+                evening=_block_to_dto(
+                    d.evening, day_city, used_activities_across_days, is_evening=True, fill_blank=fill_blank, on=on
+                ),
                 meals=MealSuggestionDTO(
-                    breakfast=d.meals.breakfast,
-                    lunch=d.meals.lunch,
-                    dinner=d.meals.dinner,
-                    breakfast_venue=b_ven,
-                    lunch_venue=l_ven,
-                    dinner_venue=d_ven,
-                    breakfast_lat=b_lat,
-                    breakfast_lon=b_lon,
-                    lunch_lat=l_lat,
-                    lunch_lon=l_lon,
-                    dinner_lat=d_lat,
-                    dinner_lon=d_lon,
+                    breakfast=_tidy_meal_text(d.meals.breakfast),
+                    lunch=_tidy_meal_text(d.meals.lunch),
+                    dinner=_tidy_meal_text(d.meals.dinner),
+                    breakfast_venue=meal_venues["breakfast"][0],
+                    lunch_venue=meal_venues["lunch"][0],
+                    dinner_venue=meal_venues["dinner"][0],
+                    breakfast_lat=meal_venues["breakfast"][1],
+                    breakfast_lon=meal_venues["breakfast"][2],
+                    lunch_lat=meal_venues["lunch"][1],
+                    lunch_lon=meal_venues["lunch"][2],
+                    dinner_lat=meal_venues["dinner"][1],
+                    dinner_lon=meal_venues["dinner"][2],
                 ),
                 budget_estimate=d.budget_estimate,
                 tips=d.tips,
                 city=day_city,
-                local_transport=loc_trans,
+                local_transport=_tidy_prices(loc_trans),
             )
         )
+        days_dto[-1].route = _day_route(days_dto[-1])
 
     return ItineraryResponseDTO(
         id=itinerary.id,
@@ -703,7 +791,7 @@ async def resume_workflow(
             async for event in resume_use_case.execute(
                 workflow_id, request.resolution_id
             ):
-                yield f"data: {json.dumps(event)}\n\n"
+                yield f"data: {json.dumps(event, default=str)}\n\n"
         except Exception as e:
             logger.exception("Error during resume workflow stream")
             yield f"data: {json.dumps({'type': 'error', 'message': 'Internal Server Error'})}\n\n"
@@ -719,6 +807,50 @@ async def resume_workflow(
     )
 
 
+async def _read_day(
+    use_case: GetItineraryUseCase, itinerary_id: str, day_number: int
+) -> dict | None:
+    """A saved day in the form the client shows, the same as after a reload."""
+    itinerary = await use_case.execute(itinerary_id)
+    days = _to_dto(itinerary).days if itinerary else []
+    return next((d.model_dump(mode="json") for d in days if d.day_number == day_number), None)
+
+
+def _fix_shown_venues(itinerary: Itinerary) -> list[Day]:
+    """
+    Older plans have blank slots, which the client sees filled with venues the plan does not
+    use yet. A change to one day would therefore change what the others show: this writes the
+    shown venues into the blank slots, fixes them, and returns the days that had any.
+    """
+    changed = []
+    for day, shown in zip(itinerary.days, _to_dto(itinerary).days):
+        if day.venues_fixed:
+            continue
+        for slot in ("morning", "afternoon", "evening"):
+            activity, dto = getattr(day, slot), getattr(shown, slot)
+            if not _extract_name_from_slot(activity.location, activity.description):
+                activity.location, activity.is_verified = dto.location, dto.is_verified
+                activity.lat, activity.lon = dto.lat, dto.lon
+                day.venues_fixed = True
+        for meal in ("breakfast", "lunch", "dinner"):
+            if not getattr(day.meals, f"{meal}_venue") and not getattr(day.meals, meal).strip():
+                for field in ("venue", "lat", "lon"):
+                    setattr(day.meals, f"{meal}_{field}", getattr(shown.meals, f"{meal}_{field}"))
+                day.venues_fixed = True
+        if day.venues_fixed:
+            changed.append(day)
+    return changed
+
+
+def _as_shown(itinerary: Itinerary) -> Itinerary:
+    """The plan with the venues the client shows; older plans have slots that are blank when saved."""
+    shown_days = _to_dto(itinerary).days
+    return dataclasses.replace(itinerary, days=[
+        dataclasses.replace(_dto_to_day(shown), city=saved.city)
+        for shown, saved in zip(shown_days, itinerary.days)
+    ])
+
+
 @router.put(
     "/itineraries/{itinerary_id}/days/{day_number}",
     summary="Update a specific day in an itinerary",
@@ -728,17 +860,25 @@ async def update_day(
     day_number: int,
     day_dto: DayDTO,
     use_case: UpdateDayUseCase = Depends(get_update_day_use_case),
+    get_itinerary_use_case: GetItineraryUseCase = Depends(get_get_use_case),
 ):
     if day_dto.day_number != day_number:
         raise HTTPException(
             status_code=400, detail="Day number in path does not match body."
         )
 
+    saved = await get_itinerary_use_case.execute(itinerary_id)
+    if saved and any(d.day_number == day_number for d in saved.days):
+        await use_case.save_days(itinerary_id, _fix_shown_venues(saved))
+
     domain_day = _dto_to_day(day_dto)
     success = await use_case.execute(itinerary_id, domain_day)
     if not success:
         raise HTTPException(status_code=404, detail="Itinerary or day not found.")
-    return {"success": True}
+    return {
+        "success": True,
+        "day": await _read_day(get_itinerary_use_case, itinerary_id, day_number),
+    }
 
 
 @router.post(
@@ -751,6 +891,7 @@ async def regenerate_day(
     request: ReplanRequestDTO,
     generate_use_case: GenerateItineraryUseCase = Depends(get_generate_use_case),
     get_itinerary_use_case: GetItineraryUseCase = Depends(get_get_use_case),
+    update_day_use_case: UpdateDayUseCase = Depends(get_update_day_use_case),
 ) -> StreamingResponse:
     import json
 
@@ -758,17 +899,20 @@ async def regenerate_day(
     original_itinerary = await get_itinerary_use_case.execute(itinerary_id)
     if not original_itinerary:
         raise HTTPException(status_code=404, detail="Itinerary not found")
+    await update_day_use_case.save_days(itinerary_id, _fix_shown_venues(original_itinerary))
 
     async def sse_generator():
         try:
             async for event in generate_use_case.execute(
                 request=original_itinerary.trip_request,
                 planning_mode="PARTIAL",
-                original_itinerary=original_itinerary,
+                original_itinerary=_as_shown(original_itinerary),
                 target_days=[day_number],
                 user_replan_reason=request.reason,
             ):
-                yield f"data: {json.dumps(event)}\n\n"
+                if event.get("type") == "done":
+                    event["day"] = await _read_day(get_itinerary_use_case, itinerary_id, day_number)
+                yield f"data: {json.dumps(event, default=str)}\n\n"
         except Exception as e:
             logger.exception("Error during regenerate day stream")
             yield f"data: {json.dumps({'type': 'error', 'message': 'Internal Server Error'})}\n\n"
