@@ -22,7 +22,16 @@ def _block_dict(block: ActivityBlock) -> dict:
         "cost_estimate": block.cost_estimate,
         "reservation_needed": block.reservation_needed,
         "transport_suggestion": block.transport_suggestion,
+        **({"more_stops": [_block_dict(stop) for stop in block.more_stops]} if block.more_stops else {}),
     }
+
+
+def _slot_lines(block: ActivityBlock) -> list[str]:
+    """Markdown lines of a time slot, one paragraph for each place."""
+    lines = []
+    for stop in block.stops:
+        lines += [stop.description, f"📍 *{stop.location}*" if stop.location else "", ""]
+    return lines
 
 
 class ExportItineraryUseCase:
@@ -100,17 +109,11 @@ class ExportItineraryUseCase:
                 f"## Day {day.day_number}: {day.title}",
                 "",
                 f"### 🌅 Morning",
-                f"{day.morning.description}",
-                f"📍 *{day.morning.location}*" if day.morning.location else "",
-                "",
+                *_slot_lines(day.morning),
                 f"### ☀️ Afternoon",
-                f"{day.afternoon.description}",
-                f"📍 *{day.afternoon.location}*" if day.afternoon.location else "",
-                "",
+                *_slot_lines(day.afternoon),
                 f"### 🌙 Evening",
-                f"{day.evening.description}",
-                f"📍 *{day.evening.location}*" if day.evening.location else "",
-                "",
+                *_slot_lines(day.evening),
                 f"### 🍽️ Meals",
                 f"- **Breakfast:** {day.meals.breakfast}",
                 f"- **Lunch:** {day.meals.lunch}",
